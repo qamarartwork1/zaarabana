@@ -62,6 +62,12 @@
       box-shadow: 0 10px 30px rgba(0,0,0,0.5); display: none; white-space: nowrap;
     }
 
+    /* شريط تحضير الطلب */
+    .prep-wrap { position: relative; display: none; width: min(330px, 70vw); height: 14px; background: rgba(15,23,42,0.92); border: 1px solid rgba(34,211,238,0.55); border-radius: 999px; overflow: hidden; pointer-events: none; }
+    .prep-wrap.on { display: block; }
+    .prep-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #22d3ee, #10b981); }
+    .prep-label { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 9.5px; font-weight: 900; color: #040812; }
+
     /* لوحة مطور المحرك */
     .engine-panel {
       position: absolute; top: 56px; right: 12px; z-index: 22; width: 245px;
@@ -159,7 +165,8 @@
           <div class="stat-pill"><small>سلكان</small><strong id="hud-rep">٠</strong></div>
           <div class="stat-pill"><small>أمان</small><strong id="hud-safe">١٠٠٪</strong></div>
           <div class="stat-pill"><small>سخونة</small><span class="heat-stars" id="hud-heat">☆☆☆</span></div>
-          <div class="stat-pill"><small>وقت</small><strong id="hud-time">٦٥ ث</strong></div>
+          <div class="stat-pill"><small>طابور</small><strong id="hud-queue">٠</strong></div>
+          <div class="stat-pill"><small>وقت</small><strong id="hud-time">٢:٣٠</strong></div>
           <div class="stat-pill"><small>طاقة</small><div class="stamina-wrap"><div class="stamina-fill" id="staminaFill"></div></div></div>
           <div class="combo-pill" id="comboPill">كومبو ×٢</div>
         </div>
@@ -176,6 +183,7 @@
         </div>
       </div>
       <div class="mission-float" id="missionText">كشك زعربانة 3D جاهز!</div>
+      <div class="prep-wrap" id="prepWrap"><div class="prep-fill" id="prepFill"></div><span class="prep-label" id="prepLabel"></span></div>
       <div class="event-banner" id="eventBanner"></div>
     </div>
 
@@ -708,12 +716,56 @@
       { name: 'زيزو', color: 0x0369a1, lines: ['الماتش هيبدأ ع القهوة!', 'مستني الترام رقم ٢', 'يا مسهل الحال'] }
     ];
 
+    // ===== كتالوج الطلبات: كل طلب ليه وقت تحضير وسعر وصبر مختلف =====
+    const ORDER_TYPES = [
+      { id: 'tea',      label: 'شاي ☕',            prep: 1.8, pay: 35,  patience: 22, w: 4 },
+      { id: 'naskafee', label: 'نسكافيه ☕',         prep: 2.2, pay: 50,  patience: 20, w: 3 },
+      { id: 'cold',     label: 'مياه ساقعة 🥤',      prep: 1.2, pay: 28,  patience: 18, w: 3 },
+      { id: 'sandwich', label: 'ساندوتش جبنة 🥪',    prep: 3.4, pay: 70,  patience: 25, w: 2 },
+      { id: 'ful',      label: 'فول وطعمية 🫘',      prep: 3.0, pay: 65,  patience: 24, w: 2 },
+      { id: 'soda',     label: 'بيبسي وشيبسي 🥤🍟',   prep: 1.6, pay: 40,  patience: 19, w: 2 },
+      { id: 'combo',    label: 'شاي + ساندوتش 🥪☕',  prep: 4.4, pay: 115, patience: 29, w: 1 }
+    ];
+
+    // طابور الزباين قدام الكشك: مكان كل واحد في الصف
+    const QUEUE_SLOTS = [
+      { x: 0.0, z: 3.6 }, { x: -0.5, z: 5.2 }, { x: 0.5, z: 6.8 }, { x: -0.5, z: 8.4 }, { x: 0.5, z: 10.0 }
+    ];
+    const KIOSK_MAX_QUEUE = 4;
+
+    const BUYER_NAMES = ['عم صابر', 'الأسطى منير', 'أم ياسين', 'حمادة التربي', 'ست نوال', 'بواب العمارة', 'حسنين الترزي', 'كابتن رجب', 'أم سمسم', 'الشيف وليد', 'عم فتحي', 'بنت أم خليل'];
+    const BUYER_SHIRTS = [0x10b981, 0x0ea5e9, 0xf97316, 0xa855f7, 0xef4444, 0x14b8a6, 0xeab308];
+
+    // ===== أحداث الشارع: مدة + cooldown + أول وقت مسموح لكل حدث =====
+    const EVENT_DEFS = {
+      tramRush:   { label: '🚋 زحمة الترام',   dur: 8,  cd: 36, minAt: 14, w: 3, voice: ['citizen', 'tram'] },
+      party:      { label: '🎉 فرح في الحارة',  dur: 14, cd: 46, minAt: 22, w: 3, voice: ['citizen', 'party'] },
+      blackout:   { label: '⚡ قطع النور',      dur: 16, cd: 52, minAt: 26, w: 3, voice: ['citizen', 'blackout'] },
+      storm:      { label: '⛈️ نوة إسكندرية',   dur: 16, cd: 48, minAt: 32, w: 2, voice: ['citizen', 'storm'] },
+      inspection: { label: '🚨 دورية تفتيش',    dur: 20, cd: 58, minAt: 38, w: 2, voice: ['patrol', 'spot'] }
+    };
+
     const storyChapters = [
-      { badge: '📖 الفصل ١ من ٥', title: 'بداية الشفت في زعربانة', role: 'kiosk', dialogue: '«أهلاً يا معلم عبده! أول ليلة ليك في الكشك.. الناس نازلة من الترام وعايزة شاي، بس كيمو بيحاول يقف على الرصيف قبل ما الدورية تعدي!»', goalText: 'الهدف: قدّم ٣ طلبات للزباين + اطرد كيمو مرة واحدة', duration: 60, goals: { serve: 3, chaseKimo: 1 } },
-      { badge: '📖 الفصل ٢ من ٥', title: 'مشوار المخبز والسمسار', role: 'customer', dialogue: '«حمو نزل يشتري طلبات البيت من المخبز والسوق، والمعلم عبده وصّاه على أمانة يوصلها، والسمسار مراقب الشارع!»', goalText: 'الهدف: خلّص مشوارين + وصّل أمانة شاي من كشك عبده', duration: 65, goals: { errands: 2, delivery: 1 } },
-      { badge: '📖 الفصل ٣ من ٥', title: 'كيمو في الضلمة', role: 'dealer', dialogue: '«الدورية شدّت على كيمو في الحواري! استخبى ورا العمارات، اشتت الدورية بـ 🧨، وصالح المعلم عبده أو ساعد حمو!»', goalText: 'الهدف: سلّم ٣ طلبات + اتفق مع عبده أو ساعد حمو', duration: 65, goals: { deals: 3, allyAbdo: 1 } },
-      { badge: '📖 الفصل ٤ من ٥', title: 'ليلة النوة وقطع النور!', role: 'kiosk', dialogue: '«النوة ضربت والنور قطع في زعربانة! الأهالي اتجمعت على نور الكشك، وحمو وقع في فخ السمسار وبيستغيث بيك!»', goalText: 'الهدف: افْزَع لحمو مرة + قدّم ٣ طلبات في عز النوة', duration: 65, startEvent: 'blackout', goals: { rescue: 1, serve: 3 } },
-      { badge: '📖 الفصل ٥ (الأخير) من ٥', title: 'التفتيش الكبير وتحالف التلاتة', role: 'customer', dialogue: '«دوريتين نزلوا زعربانة! حمو لازم يجمع الشارع: يوصل أمانة عبده، ينبه كيمو، ويخلص ٣ مشاوير عشان الكل يشتغل في النور!»', goalText: 'الهدف: أمانة عبده (١) + تنبيه كيمو (١) + ٣ مشاوير وسط الدوريتين!', duration: 80, extraPatrol: true, goals: { delivery: 1, warnKimo: 1, errands: 3 } }
+      { badge: '📖 الفصل ١ من ٥', title: 'أول ليلة في الكشك', role: 'kiosk', duration: 120,
+        dialogue: '«عبده فتح الكشك أول ليلة، والترام نزّل أول زبون. الزباين جاية بالدور واحد ورا التاني، وكيمو لسه بيلمّ نفسه من الدورية اللي في الشارع.»',
+        goalText: 'الهدف: قدّم ٥ طلبات بالدور + اطرد كيمو مرة واحدة',
+        goals: { serve: 5, chaseKimo: 1 }, voices: [{ char: 'abdo', line: 'welcome', t: 1200 }, { char: 'kimo', line: 'arrive', t: 14000 }] },
+      { badge: '📖 الفصل ٢ من ٥', title: 'مشوار المخبز والسمسار', role: 'customer', duration: 130,
+        dialogue: '«حمو نزل يشتري طلبات البيت من المخبز وسوق الخضار، وعبده وصّاه على أمانة شاي توصّلها، والسمسار عينه على الشارع كله.»',
+        goalText: 'الهدف: خلّص مشوارين + وصّل أمانة شاي من كشك عبده',
+        goals: { errands: 2, delivery: 1 }, voices: [{ char: 'citizen', line: 'tram', t: 1000 }, { char: 'abdo', line: 'delivery', t: 12000 }] },
+      { badge: '📖 الفصل ٣ من ٥', title: 'كيمو في الحواري', role: 'dealer', duration: 155,
+        dialogue: '«الدورية شدّت على كيمو في الحواري. استخبى ورا العمارات، اشتت الدورية بالصاروخ، وصالح عبده عشان يغطيك وإلا الشارع كله هيقفل في وشك.»',
+        goalText: 'الهدف: سلّم طلبين + اتفق مع عبده أو ساعد حمو',
+        goals: { deals: 2, allyAbdo: 1 }, voices: [{ char: 'kimo', line: 'arrive', t: 1200 }, { char: 'patrol', line: 'investigate', t: 15000 }] },
+      { badge: '📖 الفصل ٤ من ٥', title: 'ليلة النوة وقطع النور', role: 'kiosk', duration: 140, startEvent: 'blackout',
+        dialogue: '«النوة ضربت والنور قطع في زعربانة. الأهالي اتلمّت على نور الكشك، وحمو وقع في فخ السمسار وباب الكشك أول من يسمع صوته.»',
+        goalText: 'الهدف: افْزَع لحمو مرة + قدّم ٤ طلبات في عز النوة',
+        goals: { rescue: 1, serve: 4 }, voices: [{ char: 'citizen', line: 'blackout', t: 800 }, { char: 'hammo', line: 'help', t: 16000 }] },
+      { badge: '📖 الفصل ٥ (الأخير) من ٥', title: 'التفتيش الكبير وتحالف التلاتة', role: 'customer', duration: 150, extraPatrol: true,
+        dialogue: '«دوريتين نزلوا زعربانة. حمو لازم يلمّ الشارع: يوصّل أمانة عبده، ينبّه كيمو من التفتيش، ويخلّص ٣ مشاوير قبل ما الليلة تقفل.»',
+        goalText: 'الهدف: أمانة عبده (١) + تنبيه كيمو (١) + ٣ مشاوير وسط الدوريتين',
+        goals: { delivery: 1, warnKimo: 1, errands: 3 }, voices: [{ char: 'patrol', line: 'chase', t: 1500 }, { char: 'abdo', line: 'win', t: 26000 }] }
     ];
 
     const linkedDilemmas = {
@@ -801,12 +853,14 @@
       abdoAllied: false, abdoBlockedTimer: 0, kimoChasedTimer: 0, deliveryTarget: null,
       playerMesh: null, patrols: [], citizens: [], npcs: [], floats: [], labelPool: [],
       pState: { x: 0, z: 3, r: 0.85, baseSpeed: 10.8, yaw: 0, pitch: -0.05, facingAngle: 0, stamina: 100, stealthTimer: 0, stealthCd: 0 },
-      tramState: { x: -36, active: false, timer: 4 }, tukState: { x: -32, state: 'idle', timer: 13 },
+      tramState: { x: -36, active: false, timer: 12 }, tukState: { x: -32, state: 'idle', timer: 22 },
       lureState: { active: false, x: 0, z: 0, timer: 0 },
       currentWorldEvent: 'none', worldEventTimer: 10, lightningFlash: 0,
       comboCount: 0, comboTimer: 0, infStaminaTimer: 0, dilemmaDoneThisNight: false,
       targetSpot: null, clickMoveTarget: null, warnCd: 0, hammoEventCd: 9, steamCd: 0,
       lastTs: 0, fpsCount: 0, fpsTimer: 0, bannerTimeout: null,
+      queueTimer: 3.5, prep: null, lastOrderIds: [], nightLen: 150,
+      activeEvent: null, eventEndsAt: 0, eventNextAt: 30, eventLastFired: {}, extraPatrolRef: null,
       tramGroup: null, tuktukGroup: null, lureMesh: null, guideArrow: null, clickMarker: null, beaconTarget: null, deliveryBeacon: null,
 
       init() {
@@ -929,32 +983,69 @@
         document.getElementById('activeEventPill').style.display = 'none';
       },
 
-      triggerWorldEvent(forceEv = null) {
-        const pool = ['blackout', 'party', 'storm', 'rush'];
-        const ev = forceEv || pool[(Math.random() * pool.length) | 0];
-        this.resetWorldEventsVisuals(); this.currentWorldEvent = ev;
-        const pill = document.getElementById('activeEventPill'); pill.style.display = 'block';
+      // ===== مدير أحداث الشارع: حدث واحد بس في أي لحظة، ولكل حدث cooldown حقيقي =====
+      fireWorldEvent(evId, forced = false) {
+        const def = EVENT_DEFS[evId];
+        if (!def) return;
+        this.resetWorldEventsVisuals(); this.currentWorldEvent = evId;
+        this.activeEvent = evId; this.eventEndsAt = this.nightLen - this.timeLeft + def.dur;
+        this.eventLastFired[evId] = this.nightLen - this.timeLeft;
+        const pill = document.getElementById('activeEventPill'); pill.style.display = 'block'; pill.textContent = def.label;
 
-        if (ev === 'blackout') {
-          this.worldEventTimer = forceEv ? 20 : 14;
+        if (evId === 'blackout') {
           Engine.lights.moon.intensity = 0.15; Engine.lights.ambient.intensity = 0.22;
           Engine.winInst.visible = false; Engine.bulbMat.color.setHex(0x1e293b); Engine.scene.fog.density = 0.025; Engine.lights.flash.intensity = 2.6;
           for (const pt of this.patrols) if (pt.mesh.userData.cone) pt.mesh.userData.cone.scale.set(0.68, 0.68, 1);
-          pill.textContent = '⚡ قطع النور'; this.showBanner('⚡ النور قطع! استخبى في الضلمة أو امشي بالكشاف!'); AudioEngine.play('powerOut'); VoiceManager.say('citizen', 'blackout', 2); if (this.role === 'customer') VoiceManager.say('hammo', 'blackout', 3);
-        } else if (ev === 'party') {
-          this.worldEventTimer = 12; Engine.lights.party.intensity = 3.0;
-          pill.textContent = '🎉 فرح في الحارة (+٥٠٪ مكسب)'; this.showBanner('🎉 فرح شعبي في الشارع! كل الطلبات +٥٠٪ مكسب!'); AudioEngine.play('party'); VoiceManager.say('citizen', 'party', 2);
-        } else if (ev === 'storm') {
-          this.worldEventTimer = 13; Engine.rainPoints.visible = Engine.highQuality; this.lightningFlash = 1.0;
-          pill.textContent = '⛈️ نوة إسكندرية'; this.showBanner('⛈️ نوة إسكندرية هلت! الدنيا بتمطر!'); AudioEngine.play('thunder'); CameraRig.shake(0.35); VoiceManager.say('citizen', 'storm', 2);
-        } else if (ev === 'rush') {
-          this.worldEventTimer = 10; pill.textContent = '🚋 زحمة الترام!'; this.showBanner('🚋 الترام نزل زحمة!'); AudioEngine.play('tram'); VoiceManager.say('citizen', 'tram', 2);
-          if (this.role === 'kiosk') { this.spawnKioskCustomer(); this.spawnKioskCustomer(); } else if (this.role === 'dealer') this.spawnDealerBuyer();
+          this.showBanner('⚡ النور قطع! الدنيا ضلمة، خلي بالك من طابور الزباين'); AudioEngine.play('powerOut');
+        } else if (evId === 'party') {
+          Engine.lights.party.intensity = 3.0;
+          this.showBanner('🎉 فرح في الحارة! كل الطلبات +٥٠٪ مكسب'); AudioEngine.play('party');
+        } else if (evId === 'storm') {
+          Engine.rainPoints.visible = Engine.highQuality; this.lightningFlash = 1.0;
+          this.showBanner('⛈️ نوة إسكندرية هلت! الشارع هيسرع شوية'); AudioEngine.play('thunder'); CameraRig.shake(0.35);
+        } else if (evId === 'tramRush') {
+          AudioEngine.play('tram'); this.showBanner('🚋 الترام وقف بمحطة زعربانة!');
+          if (this.role === 'kiosk') { if (this.spawnKioskCustomer()) this.queueTimer = Math.max(this.queueTimer, 4); }
+          else if (this.role === 'dealer') this.spawnDealerBuyer();
+        } else if (evId === 'inspection') {
+          this.showBanner('🚨 دورية تفتيش نازلة الشارع!'); AudioEngine.play('alert');
+          if (this.patrols.length < 3) { this.spawnPatrol(2, 6.8, -13.2); this.extraPatrolRef = this.patrols[this.patrols.length - 1]; }
         }
+        if (def.voice && !forced) VoiceManager.say(def.voice[0], def.voice[1], 2);
+      },
+
+      endWorldEvent() {
+        const was = this.activeEvent;
+        this.resetWorldEventsVisuals(); this.activeEvent = null;
+        if (was === 'inspection' && this.extraPatrolRef) {
+          const i = this.patrols.indexOf(this.extraPatrolRef);
+          if (i >= 0) { Engine.scene.remove(this.patrols[i].mesh); this.patrols.splice(i, 1); }
+          this.extraPatrolRef = null;
+        }
+      },
+
+      updateEvents() {
+        const clock = this.nightLen - this.timeLeft;
+        if (this.activeEvent) {
+          if (clock >= this.eventEndsAt) { this.endWorldEvent(); this.eventNextAt = clock + 11 + Math.random() * 6; }
+          return;
+        }
+        if (clock < this.eventNextAt || this.timeLeft < 14) return;
+        const pool = [];
+        for (const id of Object.keys(EVENT_DEFS)) {
+          const d = EVENT_DEFS[id];
+          if (clock < d.minAt) continue;
+          if ((clock - (this.eventLastFired[id] ?? -999)) < d.cd) continue;
+          if (this.timeLeft < d.dur + 8) continue;
+          for (let k = 0; k < d.w; k++) pool.push(id);
+        }
+        if (!pool.length) { this.eventNextAt = clock + 8; return; }
+        this.fireWorldEvent(pool[(Math.random() * pool.length) | 0]);
       },
 
       clearDynamicMeshes() {
         const sc = Engine.scene;
+        this.prep = null; this.activeEvent = null; this.extraPatrolRef = null;
         if (this.playerMesh) sc.remove(this.playerMesh);
         this.patrols.forEach(pt => sc.remove(pt.mesh)); this.patrols = [];
         this.citizens.forEach(c => sc.remove(c.mesh)); this.citizens = [];
@@ -1011,6 +1102,7 @@
         this.role = ch.role; this.night = this.chapterIdx + 1;
         this.chProg = { serve: 0, chaseKimo: 0, errands: 0, delivery: 0, deals: 0, allyAbdo: 0, rescue: 0, warnKimo: 0 };
         this.startRoundSetup(ch.duration, ch.startEvent, ch.extraPatrol);
+        (ch.voices || []).forEach(v => setTimeout(() => { if (this.running) VoiceManager.say(v.char, v.line, 3); }, v.t));
       },
 
       startFreeRun(r) {
@@ -1018,18 +1110,23 @@
         this.money = r === 'kiosk' ? 200 : r === 'dealer' ? 150 : 300;
         this.rep = 50; this.safe = 100; this.heat = 0;
         this.inv = { tea: 2, lure: 2, pass: 1 }; this.upgrades = { speed: 1, stealthBonus: 0, rewardMult: 1 };
-        this.startRoundSetup(70, null, false);
+        this.startRoundSetup(r === 'kiosk' ? 150 : 140, null, false);
       },
 
       startRoundSetup(duration, forceEv, extraPatrol) {
         this.clearDynamicMeshes(); this.resetWorldEventsVisuals(); InputManager.resetAll();
         this.running = true; this.paused = false; this.timeLeft = duration; this.safe = Math.min(100, this.safe + 20);
+        if (this.role === 'dealer') { this.inv.lure += 1; this.inv.pass += 1; }
         this.addHeat(0); this.syncHotbar();
         this.warnCd = 0;
         this.hammoEventCd = (this.mode === 'story' && (this.chapterIdx === 2 || this.chapterIdx === 3)) ? 4 : 9;
         this.abdoAllied = false; this.abdoBlockedTimer = 0; this.kimoChasedTimer = 0; this.deliveryTarget = null;
         this.comboCount = 0; this.comboTimer = 0; this.infStaminaTimer = 0; this.dilemmaDoneThisNight = false;
-        this.worldEventTimer = 11; this.tukState = { x: -32, state: 'idle', timer: 13 };
+        this.nightLen = duration; this.prep = null; this.lastOrderIds = [];
+        this.activeEvent = null; this.eventEndsAt = 0; this.eventLastFired = {}; this.extraPatrolRef = null;
+        this.eventNextAt = forceEv ? 26 + Math.random() * 8 : 22 + Math.random() * 8;
+        this.worldEventTimer = 0; this.queueTimer = 3.0;
+        this.tukState = { x: -32, state: 'idle', timer: 20 + Math.random() * 10 };
         this.lureState = { active: false, x: 0, z: 0, timer: 0 };
         this.pState.stamina = 100; this.pState.stealthTimer = 0; this.pState.stealthCd = 0;
         this.pState.yaw = 0; this.pState.pitch = -0.05; this.pState.facingAngle = 0;
@@ -1042,20 +1139,20 @@
         this.playerMesh = this.createCharacter(myType);
         this.playerMesh.visible = (CameraRig.mode === '3rd');
         this.spawnPatrol(1, -6.8, -13.2);
-        if (extraPatrol || this.night >= 3 || this.heat >= 3) this.spawnPatrol(4, 6.8, 15.0);
+        if (extraPatrol || this.night >= 4 || this.heat >= 3) this.spawnPatrol(4, 6.8, 15.0);
 
         this.spawnCitizens();
 
         if (this.role === 'kiosk') {
-          this.pState.x = 0; this.pState.z = 3.2;
-          this.spawnKioskCustomer(); this.spawnKioskCustomer();
+          this.pState.x = 0; this.pState.z = 1.9;
+          this.spawnKioskCustomer();
           const hm = this.createCharacter('hammo'); hm.position.set(14, 0, -4);
           this.npcs.push({ type: 'hammo_ai', mesh: hm, x: 14, z: -4, wpIdx: 0, speed: 4.8, label: 'حمو 🧢', needHelp: false });
           const km = this.createCharacter('kimo'); km.position.set(-6.8, 0, 15);
           this.npcs.push({ type: 'kimo_ai', mesh: km, x: -6.8, z: 15, tx: -4.2, tz: 2.0, speed: 5.4 + this.night * 0.35, arrived: false, label: 'كيمو 🕶️' });
         } else if (this.role === 'dealer') {
           this.pState.x = -6.8; this.pState.z = 15.0;
-          this.spawnDealerBuyer(); this.spawnDealerBuyer();
+          this.spawnDealerBuyer();
           const am = this.createCharacter('abdo'); am.position.set(0, 0, 1.8);
           this.npcs.push({ type: 'abdo_ai', mesh: am, x: 0, z: 1.8, pinned: true, label: 'المعلم عبده ☕' });
           const hm = this.createCharacter('hammo'); hm.position.set(14, 0, 4.5);
@@ -1079,7 +1176,7 @@
           else if (this.role === 'dealer') VoiceManager.say('kimo', 'arrive', 2);
           else VoiceManager.say('citizen', 'tram', 1);
         }, 1100);
-        if (forceEv) this.triggerWorldEvent(forceEv);
+        if (forceEv) this.fireWorldEvent(forceEv, true);
 
         document.getElementById('menuOverlay').classList.add('hidden');
         document.getElementById('shopOverlay').classList.add('hidden');
@@ -1090,7 +1187,7 @@
       },
 
       spawnCitizens() {
-        CITIZEN_PROFILES.forEach((prof, idx) => {
+        CITIZEN_PROFILES.slice(0, 3).forEach((prof, idx) => {
           const startNode = (idx * 3 + 1) % WorldData.navNodes.length;
           const n = WorldData.navNodes[startNode];
           const mesh = this.createCharacter('citizen', prof.color); mesh.position.set(n.x, 0, n.z);
@@ -1108,27 +1205,97 @@
         const mesh = this.createCharacter('patrol'); mesh.position.set(x, 0, z);
         this.patrols.push({ mesh, x, z, wp: wpStart, speed: (this.role === 'dealer' ? 6.2 : 5.3) + (this.night - 1) * 0.5, angle: 0, aiState: 'patrol', timer: 0, targetX: x, targetZ: z, hitCd: 0, stuckTime: 0 });
       },
-      spawnKioskCustomer() {
-        const sideX = Math.random() < 0.5 ? -6.8 : 6.8, drinks = ['شاي ☕', 'نسكافيه', 'مياة ساقعة'];
-        const mesh = this.createCharacter('buyer'); mesh.position.set(sideX, 0, 15.0);
-        this.npcs.push({ type: 'buyer', mesh, x: sideX, z: 15.0, tx: (Math.random() - 0.5) * 4.2, tz: 2.8, speed: 4.6 + this.night * 0.3, label: drinks[(Math.random() * 3) | 0], arrived: false, patience: 22 });
+      pickOrder() {
+        const pool = [];
+        for (const o of ORDER_TYPES) {
+          if (this.lastOrderIds.includes(o.id)) continue;
+          for (let k = 0; k < o.w; k++) pool.push(o);
+        }
+        const list = pool.length ? pool : ORDER_TYPES;
+        const ord = list[(Math.random() * list.length) | 0];
+        this.lastOrderIds.push(ord.id);
+        if (this.lastOrderIds.length > 2) this.lastOrderIds.shift();
+        return ord;
       },
+
+      kioskQueue() { return this.npcs.filter(n => n.type === 'buyer'); },
+
+      spawnKioskCustomer() {
+        if (this.kioskQueue().length >= KIOSK_MAX_QUEUE) return false;
+        const order = this.pickOrder();
+        const mesh = this.createCharacter('buyer', BUYER_SHIRTS[(Math.random() * BUYER_SHIRTS.length) | 0]);
+        const sx = Math.random() < 0.5 ? -6.8 : 6.8;
+        mesh.position.set(sx, 0, 13.6);
+        this.npcs.push({
+          type: 'buyer', mesh, x: sx, z: 13.6, tx: sx, tz: 13.6, speed: 4.3 + this.night * 0.25,
+          order, label: order.label, name: BUYER_NAMES[(Math.random() * BUYER_NAMES.length) | 0],
+          arrived: false, patience: order.patience + 6, maxPatience: order.patience + 6, slot: -1, saidImp: false
+        });
+        this.updateQueueSlots();
+        return true;
+      },
+
+      nextArrivalGap() {
+        const prog = 1 - Math.max(0, this.timeLeft) / Math.max(1, this.nightLen);
+        const r = Math.random();
+        if (r < 0.05) return 2.6 + Math.random();                    // اتنين ورا بعض من الترام
+        if (r < 0.32) return 4.2 + Math.random() * 1.4;              // زبون ورا زبون
+        return (9.4 - 1.6 * prog) + Math.random() * 2.2;
+      },
+
+      updateQueueSlots() {
+        const q = this.kioskQueue();
+        q.forEach((n, i) => {
+          if (n.slot === i) return;
+          const target = QUEUE_SLOTS[Math.min(i, QUEUE_SLOTS.length - 1)];
+          n.slot = i; n.tx = target.x; n.tz = target.z; n.arrived = false;
+        });
+      },
+
+      startPrep(npc) {
+        this.prep = { npc, t: 0, total: npc.order.prep };
+        AudioEngine.play('serve');
+      },
+
+      finishPrep() {
+        const npc = this.prep && this.prep.npc; this.prep = null;
+        if (!npc) return;
+        const idx = this.npcs.indexOf(npc); if (idx < 0) return;
+        this.npcs.splice(idx, 1); Engine.scene.remove(npc.mesh);
+        const mult = this.upgrades.rewardMult;
+        const fastBonus = npc.patience > npc.maxPatience * 0.55 ? 1.2 : 1.0;
+        const cm = this.registerCombo(), gain = Math.round(npc.order.pay * mult * cm * fastBonus);
+        this.money += gain; this.rep += 6; this.safe = Math.min(100, this.safe + 2);
+        AudioEngine.play('cash');
+        ParticleFX.emit('coin', npc.x, 1.8, npc.z, 10, 3.0, 4.2, 0.75);
+        this.addFloat(npc.x, 2.8, npc.z, `+${toAr(gain)} ج ${npc.order.label}`, '#10b981');
+        VoiceManager.say('buyer', 'served', 1);
+        if (Math.random() < 0.4) VoiceManager.say('abdo', 'serve', 1);
+        this.chProg.serve = (this.chProg.serve || 0) + 1;
+        this.updateQueueSlots();
+        this.checkStoryWin();
+      },
+
       spawnDealerBuyer() {
+        if (this.npcs.filter(n => n.type === 'deal').length >= 3) return false;
         const openSpots = WorldData.spots.filter(s => s.id !== 'kiosk');
         const s = openSpots[(Math.random() * openSpots.length) | 0];
         const mesh = this.createCharacter('buyer'), bx = s.x + (Math.random() * 2 - 1), bz = s.z;
         mesh.position.set(bx, 0, bz);
         const ring = new THREE.Mesh(new THREE.RingGeometry(1.0, 1.35, 24), new THREE.MeshBasicMaterial({ color: 0xa855f7, side: THREE.DoubleSide }));
         ring.rotation.x = -Math.PI / 2; ring.position.y = 0.05; mesh.add(ring);
-        this.npcs.push({ type: 'deal', mesh, x: bx, z: bz, pinned: true, label: 'زبون مستعجل', patience: 24 });
+        this.npcs.push({ type: 'deal', mesh, x: bx, z: bz, pinned: true, label: 'زبون مستعجل', patience: 30 });
+        return true;
       },
       spawnScammer(x, z) {
         const mesh = this.createCharacter('scammer'); mesh.position.set(x, 0, z);
         this.npcs.push({ type: 'scammer', mesh, x, z, speed: 4.1 + this.night * 0.3, label: 'سمسار شارع!', stun: 0, flee: false });
       },
       pickNextErrand() {
-        const list = WorldData.spots.filter(s => !this.targetSpot || s.id !== this.targetSpot.id);
-        this.targetSpot = list[(Math.random() * list.length) | 0];
+        const p = this.pState;
+        const list = WorldData.spots.filter(s => s.id !== 'kiosk' && (!this.targetSpot || s.id !== this.targetSpot.id) && Math.hypot(s.x - p.x, s.z - p.z) > 7);
+        const pool = list.length ? list : WorldData.spots.filter(s => s.id !== 'kiosk');
+        this.targetSpot = pool[(Math.random() * pool.length) | 0];
         this.beaconTarget.position.set(this.targetSpot.x, 0, this.targetSpot.z); this.beaconTarget.visible = true;
         this.updateMissionHUD();
       },
@@ -1147,7 +1314,7 @@
           if (g.warnKimo) parts.push(`تنبيه كيمو (${toAr(Math.min(this.chProg.warnKimo, g.warnKimo))}/${toAr(g.warnKimo)})`);
           mEl.textContent = `الفصل ${toAr(this.chapterIdx + 1)}: ` + parts.join(' · ');
         } else {
-          if (this.role === 'kiosk') mEl.textContent = `الليلة ${toAr(this.night)}: قدّم الطلبات قبل الصبر ما يخلص، واطرد كيمو!`;
+          if (this.role === 'kiosk') mEl.textContent = `الليلة ${toAr(this.night)}: الزباين جاية بالدور — جهّز طلب اللي قدام الطابور قبل صبره ما يخلص`;
           else if (this.role === 'dealer') mEl.textContent = `الليلة ${toAr(this.night)}: استخبى ورا العمارات من الكشاف، واستخدم 1/2/3!`;
           else mEl.textContent = this.deliveryTarget ? `توصيلة عبده الذهبية: ${this.deliveryTarget.label}` : `الليلة ${toAr(this.night)} — المشوار: ${this.targetSpot?.label || ''}`;
         }
@@ -1220,7 +1387,7 @@
             AudioEngine.play('cash'); ParticleFX.emit('coin', hammo.x, 1.8, hammo.z, 12, 3.5, 4.5, 0.8);
             this.addFloat(hammo.x, 2.9, hammo.z, `فزعت لحمو! +${toAr(gain)} ج و☕`, '#22d3ee');
             VoiceManager.say('hammo', 'rescued', 2);
-            this.chProg.rescue = (this.chProg.rescue || 0) + 1; this.spawnKioskCustomer(); this.checkStoryWin(); return;
+            this.chProg.rescue = (this.chProg.rescue || 0) + 1; this.checkStoryWin(); return;
           }
           const kimo = this.npcs.find(n => n.type === 'kimo_ai');
           if (kimo && this.kimoChasedTimer <= 0 && this.distXZ(p, kimo) < 4.0) {
@@ -1231,22 +1398,10 @@
             VoiceManager.say('kimo', 'chased', 2);
             this.chProg.chaseKimo = (this.chProg.chaseKimo || 0) + 1; this.checkStoryWin(); return;
           }
-          for (let i = this.npcs.length - 1; i >= 0; i--) {
-            const n = this.npcs[i];
-            if (n.type === 'buyer' && n.arrived && this.distXZ(p, n) < 4.2) {
-              const sb = n.patience > 12 ? 15 : 0;
-              Engine.scene.remove(n.mesh); this.npcs.splice(i, 1);
-              const cm = this.registerCombo(), gain = Math.round((45 + sb) * mult * cm);
-              this.money += gain; this.rep += 5; AudioEngine.play('cash');
-              ParticleFX.emit('coin', n.x, 1.8, n.z, 10, 3.0, 4.2, 0.75);
-              this.addFloat(n.x, 2.8, n.z, `+${toAr(gain)} ج ☕`, '#10b981');
-              VoiceManager.say('buyer', 'served', 1);
-              if (Math.random() < 0.45) VoiceManager.say('abdo', 'serve', 1);
-              this.chProg.serve = (this.chProg.serve || 0) + 1; this.checkStoryWin();
-              setTimeout(() => { if (this.running) this.spawnKioskCustomer(); }, 800); return;
-            }
-          }
-          this.addFloat(p.x, 2.8, p.z, 'قرب من الزبون أو حمو!', '#94a3b8');
+          const front = this.kioskQueue().find(n => n.arrived && n.slot === 0);
+          if (this.prep) { this.addFloat(p.x, 2.8, p.z, 'استنى الطلب يخلص…', '#94a3b8'); return; }
+          if (front && this.distXZ(p, front) < 4.2) { this.startPrep(front); return; }
+          this.addFloat(p.x, 2.8, p.z, 'قرب من اللي قدام الطابور!', '#94a3b8');
         } else if (this.role === 'dealer') {
           const hammo = this.npcs.find(n => n.type === 'hammo_ai');
           if (hammo && hammo.needHelp && this.distXZ(p, hammo) < 4.0) {
@@ -1335,11 +1490,12 @@
         let promptText = 'تنفيذ ⚡', ready = false, guideTarget = null;
         const p = this.pState, btn = document.getElementById('actionBtn');
         if (this.role === 'kiosk') {
-          const kimo = this.npcs.find(n => n.type === 'kimo_ai'), hammo = this.npcs.find(n => n.type === 'hammo_ai'), buyerReady = this.npcs.find(n => n.type === 'buyer' && n.arrived);
-          if (hammo && hammo.needHelp && this.distXZ(p, hammo) < 4.0) { promptText = 'افزع لحمو 🛡️'; ready = true; }
+          const kimo = this.npcs.find(n => n.type === 'kimo_ai'), hammo = this.npcs.find(n => n.type === 'hammo_ai'), buyerReady = this.npcs.find(n => n.type === 'buyer' && n.arrived && n.slot === 0);
+          if (this.prep) { promptText = `بجهز ${this.prep.npc.order.label}`; ready = true; }
+          else if (hammo && hammo.needHelp && this.distXZ(p, hammo) < 4.0) { promptText = 'افزع لحمو 🛡️'; ready = true; }
           else if (kimo && this.kimoChasedTimer <= 0 && this.distXZ(p, kimo) < 4.0) { promptText = 'اطرد كيمو 👊'; ready = true; }
-          else if (buyerReady && this.distXZ(p, buyerReady) < 4.2) { promptText = 'قدّم الشاي ☕'; ready = true; }
-          guideTarget = (hammo && hammo.needHelp) ? hammo : (kimo && kimo.arrived && this.kimoChasedTimer <= 0) ? kimo : buyerReady;
+          else if (buyerReady && this.distXZ(p, buyerReady) < 4.2) { promptText = `جهّز ${buyerReady.order.label}`; ready = true; }
+          guideTarget = this.prep ? null : (hammo && hammo.needHelp) ? hammo : (kimo && kimo.arrived && this.kimoChasedTimer <= 0) ? kimo : buyerReady;
         } else if (this.role === 'dealer') {
           const abdo = this.npcs.find(n => n.type === 'abdo_ai'), hammo = this.npcs.find(n => n.type === 'hammo_ai');
           let nearest = null, minD = 999;
@@ -1373,7 +1529,7 @@
       },
 
       updatePatrols(dt) {
-        const coneLen = this.currentWorldEvent === 'blackout' ? 7.2 : 10.5, coneCos = Math.cos(CONE_HALF_RAD);
+        const coneLen = this.currentWorldEvent === 'blackout' ? 7.2 : (this.role === 'dealer' ? 8.6 : 10.5), coneCos = Math.cos(CONE_HALF_RAD);
         const patMult = this.currentWorldEvent === 'party' ? 0.65 : 1;
         let suspect = null;
         if (this.role === 'dealer') {
@@ -1407,7 +1563,7 @@
           if (pt.mesh.userData.coneMat) pt.mesh.userData.coneMat.color.setHex(pt.aiState === 'chase' ? 0xef4444 : pt.aiState === 'investigate' ? 0xf97316 : 0xfacc15);
 
           let dest = WorldData.patrolPath[pt.wp], moveSpd = pt.speed * patMult;
-          if (pt.aiState === 'chase') { dest = { x: pt.targetX, z: pt.targetZ }; moveSpd = pt.speed * 1.25; }
+          if (pt.aiState === 'chase') { dest = { x: pt.targetX, z: pt.targetZ }; moveSpd = pt.speed * (this.role === 'dealer' ? 1.02 : 1.25); }
           else if (pt.aiState === 'investigate') { dest = { x: pt.targetX, z: pt.targetZ }; moveSpd = pt.speed * 0.9; }
 
           const dx = dest.x - pt.x, dz = dest.z - pt.z, d = Math.hypot(dx, dz);
@@ -1437,7 +1593,8 @@
           if (pt.mesh.userData.beacon) pt.mesh.userData.beacon.material.color.setHex((Math.floor(performance.now() / 140) % 2 === 0) ? 0xef4444 : 0x3b82f6);
 
           if (suspect && pt.aiState === 'chase' && this.distXZ(pt, suspect) < 1.8 && pt.hitCd <= 0) {
-            pt.hitCd = 2.6; this.safe -= (this.role === 'dealer' ? 26 : 20); this.addHeat(1);
+            pt.hitCd = 3.4; this.safe -= (this.role === 'dealer' ? 14 : this.role === 'kiosk' ? 9 : 13); this.addHeat(this.role === 'kiosk' ? 0 : 1);
+            if (this.role === 'kiosk') { this.kimoChasedTimer = 9; const kk = this.npcs.find(n => n.type === 'kimo_ai'); if (kk) { kk.arrived = false; kk.mesh.visible = false; } }
             AudioEngine.play('warn'); CameraRig.shake(0.45);
             ParticleFX.emit('spark', suspect.x, 1.5, suspect.z, 12, 3.5, 3.5, 0.6);
             this.addFloat(suspect.x, 3.1, suspect.z, 'الدورية قفشتك! +١ سخونة 🚨', '#ef4444');
@@ -1514,6 +1671,7 @@
           this.openShop(); return;
         }
         if (this.safe <= 0) { this.loseGame(); return; }
+        if (this.safe < 100 && this.currentWorldEvent !== 'blackout') this.safe = Math.min(100, this.safe + (this.role === 'kiosk' ? 0.35 : 0.55) * dt);
         if (this.mode === 'free' && !this.dilemmaDoneThisNight && this.timeLeft < 36) { this.dilemmaDoneThisNight = true; this.openDilemmaModal(); return; }
 
         const p = this.pState;
@@ -1540,10 +1698,24 @@
           if (this.lureState.timer <= 0) { this.lureState.active = false; this.lureMesh.visible = false; }
         }
 
-        this.worldEventTimer -= dt;
-        if (this.worldEventTimer <= 0) {
-          if (this.currentWorldEvent === 'none') this.triggerWorldEvent();
-          else { this.resetWorldEventsVisuals(); this.worldEventTimer = 7 + Math.random() * 4; }
+        this.updateEvents();
+        if (this.role === 'kiosk') {
+          this.queueTimer -= dt;
+          if (this.queueTimer <= 0) {
+            if (this.spawnKioskCustomer()) this.queueTimer = this.nextArrivalGap();
+            else this.queueTimer = 2.5;
+          }
+          if (this.prep) {
+            const pn = this.prep.npc;
+            if (!pn || this.npcs.indexOf(pn) < 0) this.prep = null;
+            else if (this.distXZ(p, pn) > 4.6) {
+              this.prep.t = Math.max(0, this.prep.t - dt * 0.8);
+              if (!this.prep.warned) { this.prep.warned = true; this.addFloat(p.x, 3.0, p.z, 'قرب تاني للكشك!', '#f59e0b'); }
+            } else {
+              this.prep.t += dt; this.prep.warned = false;
+              if (this.prep.t >= this.prep.total) this.finishPrep();
+            }
+          }
         }
         if (this.currentWorldEvent === 'storm' && Engine.highQuality) {
           for (let i = 0; i < 500; i++) { Engine.rainPos[i * 3 + 1] -= 24 * dt; if (Engine.rainPos[i * 3 + 1] < 0) Engine.rainPos[i * 3 + 1] = 18; }
@@ -1567,7 +1739,7 @@
             this.warnCd = 1.5; this.safe -= 16; AudioEngine.play('warn'); CameraRig.shake(0.5);
             this.addFloat(p.x, 3.0, p.z, 'حاسب التوك توك! -١٦٪ أمان', '#ef4444');
           }
-          if (this.tukState.x > 32) { this.tukState.state = 'idle'; this.tukState.timer = 14 + Math.random() * 6; this.tuktukGroup.visible = false; }
+          if (this.tukState.x > 32) { this.tukState.state = 'idle'; this.tukState.timer = 24 + Math.random() * 12; this.tuktukGroup.visible = false; }
         }
 
         const wantSprint = InputManager.keys['ShiftLeft'] || InputManager.keys['ShiftRight'] || InputManager.touchSprint;
@@ -1600,7 +1772,17 @@
         } else if (this.clickMoveTarget && CameraRig.mode === '3rd') {
           const d = this.distXZ(p, this.clickMoveTarget);
           if (d < 0.45) { this.clickMoveTarget = null; this.clickMarker.visible = false; }
-          else { vx = (this.clickMoveTarget.x - p.x) / d; vz = (this.clickMoveTarget.z - p.z) / d; }
+          else {
+            let dx = (this.clickMoveTarget.x - p.x) / d, dz = (this.clickMoveTarget.z - p.z) / d;
+            if (PhysicsSystem.collides(p.x + dx * 0.95, p.z + dz * 0.95, p.r)) {
+              const base = Math.atan2(dx, dz);
+              for (const off of [0.55, -0.55, 1.1, -1.1, 1.7, -1.7, 2.4, -2.4]) {
+                const a = base + off, tx = p.x + Math.sin(a) * 0.95, tz = p.z + Math.cos(a) * 0.95;
+                if (!PhysicsSystem.collides(tx, tz, p.r)) { dx = Math.sin(a); dz = Math.cos(a); break; }
+              }
+            }
+            vx = dx; vz = dz;
+          }
         }
 
         const moving = Math.hypot(vx, vz) > 0.02;
@@ -1623,7 +1805,7 @@
         CameraRig.update(dt, p, moving);
 
         if (!this.tramState.active) { this.tramState.timer -= dt; if (this.tramState.timer <= 0) { this.tramState.active = true; this.tramState.x = -36; AudioEngine.play('tram'); } }
-        else { this.tramState.x += (12 + this.night * 1.5) * dt; if (this.tramState.x > 36) { this.tramState.active = false; this.tramState.timer = 8 + Math.random() * 5; } }
+        else { this.tramState.x += (12 + this.night * 1.5) * dt; if (this.tramState.x > 36) { this.tramState.active = false; this.tramState.timer = 26 + Math.random() * 14; } }
         this.tramGroup.position.x = this.tramState.x;
 
         this.updatePatrols(dt);
@@ -1663,18 +1845,22 @@
           } else if (n.type === 'buyer' || n.type === 'deal') {
             if (n.type === 'buyer' && !n.arrived) {
               const d = this.distXZ(n, { x: n.tx, z: n.tz });
-              if (d < 0.35) { n.arrived = true; n.pinned = true; VoiceManager.say('buyer', 'arrive', 1); }
+              if (d < 0.35) { n.arrived = true; if (n.slot === 0) VoiceManager.say('buyer', 'arrive', 1); }
               else { const vx2 = (n.tx - n.x) / d, vz2 = (n.tz - n.z) / d; n.x += vx2 * n.speed * dt; n.z += vz2 * n.speed * dt; n.mesh.rotation.y = Math.atan2(vx2, vz2); }
+              n.pinned = n.arrived;
               this.animateWalk(n.mesh, !n.arrived, dt);
             }
-            if (n.arrived || n.type === 'deal') {
+            const isServed = n.type === 'deal' || (n.arrived && n.slot === 0);
+            if (isServed) {
               n.patience -= dt;
               if (n.patience < 7 && !n.saidImp) { n.saidImp = true; VoiceManager.say('buyer', 'impatient', 1); }
               if (n.patience <= 0) {
                 Engine.scene.remove(n.mesh); this.npcs.splice(i, 1); this.rep = Math.max(0, this.rep - 6); AudioEngine.play('warn');
                 this.addFloat(n.x, 2.8, n.z, 'الزبون زهق ومشي! -٦ سلكان', '#ef4444');
                 VoiceManager.say('buyer', 'leave', 1);
-                setTimeout(() => { if (this.running) (this.role === 'kiosk' ? this.spawnKioskCustomer() : this.spawnDealerBuyer()); }, 700);
+                if (this.prep && this.prep.npc === n) this.prep = null;
+                if (n.type === 'buyer') { this.updateQueueSlots(); this.queueTimer = Math.min(this.queueTimer, 2.5); }
+                else setTimeout(() => { if (this.running) this.spawnDealerBuyer(); }, 2500);
               }
             }
           } else if (n.type === 'scammer') {
@@ -1697,7 +1883,7 @@
                 n.mesh.rotation.y = Math.atan2(vx2, vz2); this.animateWalk(n.mesh, true, dt);
               } else this.animateWalk(n.mesh, false, dt);
               if (d < 1.6 && this.warnCd <= 0) {
-                this.warnCd = 1.4; this.money = Math.max(0, this.money - 25); this.safe -= 18; AudioEngine.play('warn'); CameraRig.shake(0.35);
+                this.warnCd = 2.6; this.money = Math.max(0, this.money - 15); this.safe -= 10; AudioEngine.play('warn'); CameraRig.shake(0.35);
                 this.addFloat(p.x, 2.9, p.z, 'سمسار غفلك! -٢٥ ج', '#ef4444');
               }
             }
@@ -1717,7 +1903,16 @@
         document.getElementById('hud-money').textContent = toAr(this.money) + ' ج';
         document.getElementById('hud-rep').textContent = toAr(Math.max(0, this.rep));
         document.getElementById('hud-safe').textContent = toAr(Math.max(0, this.safe)) + '٪';
-        document.getElementById('hud-time').textContent = toAr(Math.max(0, Math.ceil(this.timeLeft))) + ' ث';
+        document.getElementById('hud-time').textContent = toAr(Math.floor(Math.max(0, Math.ceil(this.timeLeft)) / 60)) + ':' + toAr(Math.max(0, Math.ceil(this.timeLeft)) % 60).padStart(2, '٠');
+        if (this.role === 'kiosk') {
+          document.getElementById('hud-queue').textContent = toAr(this.kioskQueue().length);
+          const wrap = document.getElementById('prepWrap');
+          if (this.prep) {
+            wrap.classList.add('on');
+            document.getElementById('prepFill').style.width = Math.round(100 * this.prep.t / this.prep.total) + '%';
+            document.getElementById('prepLabel').textContent = `${this.prep.npc.order.label} · ${toAr(Math.ceil(this.prep.total - this.prep.t))}ث`;
+          } else { wrap.classList.remove('on'); document.getElementById('prepFill').style.width = '0%'; }
+        }
       },
 
       drawRadar() {
@@ -1763,16 +1958,24 @@
           place(this.pState.x, 2.75, this.pState.z, pName, 'tag-3d', '#fef08a');
         }
         for (const pt of this.patrols) {
-          const tag = pt.aiState === 'chase' ? 'الدورية بتطاردك! 🚨' : pt.aiState === 'investigate' ? 'الدورية بتفحص ❓' : 'الدورية';
+          if (pt.aiState === 'patrol') continue;
+          const tag = pt.aiState === 'chase' ? (this.role === 'kiosk' ? 'الدورية شافت كيمو! 🚨' : 'الدورية بتطاردك! 🚨') : 'الدورية بتفحص ❓';
           place(pt.x, 3.05, pt.z, tag, 'tag-3d', pt.aiState === 'chase' ? '#fca5a5' : '#fde047');
         }
         if (this.tukState.state === 'drive') place(this.tukState.x, 2.6, 15, 'توك توك 🛺', 'tag-3d', '#fde047');
         for (const c of this.citizens) if (c.speechTimer > 0) place(c.x, 2.75, c.z, `${c.profile.name}: ${c.speech}`, 'speech-3d');
         for (const n of this.npcs) {
           if (n.type === 'kimo_ai' && this.kimoChasedTimer > 0) continue;
+          if (n.type === 'hammo_ai' && !n.needHelp) continue;
+          if (n.type === 'kimo_ai' && this.role === 'kiosk' && !n.arrived) continue;
+          if (n.type === 'abdo_ai' && this.role === 'kiosk') continue;
           let lbl = n.stun > 0 ? 'مبعد' : n.flee ? 'السمسار بيهرب! 🏃' : n.label;
-          if ((n.type === 'buyer' && n.arrived) || n.type === 'deal') lbl += ` (${toAr(Math.ceil(n.patience))}ث)`;
-          place(n.x, 2.7, n.z, lbl, 'tag-3d', (n.patience && n.patience < 7) || n.needHelp ? '#f43f5e' : '#fef08a');
+          if (n.type === 'buyer') {
+            const isFront = n.slot === 0;
+            const tag = !isFront ? '' : (this.prep && this.prep.npc === n) ? ` · ${toAr(Math.round(100 * this.prep.t / this.prep.total))}٪` : ` · ${toAr(Math.ceil(n.patience))}ث`;
+            lbl = `${n.name}: ${n.order.label}${tag}`;
+          } else if (n.type === 'deal') lbl += ` (${toAr(Math.ceil(n.patience))}ث)`;
+          place(n.x, 2.6 + (n.slot > 0 ? n.slot * 0.45 : 0), n.z, lbl, 'tag-3d', (n.patience && n.patience < 7) || n.needHelp ? '#f43f5e' : '#fef08a');
         }
         for (const f of this.floats) place(f.x, f.y, f.z, f.text, 'float-3d', f.color);
         for (let i = idx; i < this.labelPool.length; i++) this.labelPool[i].style.display = 'none';
@@ -1828,7 +2031,7 @@
         document.getElementById('shopOverlay').classList.remove('hidden');
       },
 
-      nextFreeNight() { this.night++; this.startRoundSetup(70, null, false); },
+      nextFreeNight() { this.night++; this.startRoundSetup(150, null, false); },
 
       loseGame(customReason = null) {
         this.running = false; InputManager.resetAll(); this.resetWorldEventsVisuals(); AudioEngine.play('warn'); VoiceManager.say('abdo', 'lose', 3);
