@@ -1,0 +1,1765 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>كشك زعربانة 3D | النسخة النهائية</title>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@600;700;800;900&display=swap" rel="stylesheet">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    :root {
+      --bg: #040812;
+      --glass: rgba(11, 19, 36, 0.86);
+      --gold: #f59e0b;
+      --cyan: #22d3ee;
+      --green: #10b981;
+      --red: #ef4444;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: var(--bg); color: var(--text); font-family: 'Cairo', sans-serif; user-select: none; }
+    #stage { position: relative; width: 100vw; height: 100dvh; overflow: hidden; touch-action: none; }
+    #glCanvas { width: 100%; height: 100%; display: block; cursor: grab; }
+    #glCanvas:active { cursor: grabbing; }
+
+    /* حاوية الهيدر الانسيابية (تمنع التداخل على الموبايل) */
+    .hud-stack {
+      position: absolute; top: 10px; left: 10px; right: 10px; z-index: 15;
+      display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none;
+    }
+    .top-hud {
+      width: 100%; display: flex; justify-content: space-between; align-items: flex-start;
+      gap: 8px; flex-wrap: wrap;
+    }
+    .stats-bar {
+      display: flex; align-items: center; flex-wrap: wrap; gap: 5px;
+      background: var(--glass); backdrop-filter: blur(8px);
+      border: 1px solid rgba(245,158,11,0.35); border-radius: 14px;
+      padding: 5px 9px; pointer-events: auto;
+    }
+    .stat-pill { display: flex; align-items: center; gap: 4px; font-size: 12.5px; font-weight: 800; padding: 2px 6px; border-radius: 8px; background: rgba(255,255,255,0.05); }
+    .stat-pill small { color: var(--muted); font-size: 10.5px; font-weight: 700; }
+    .stat-pill strong { color: var(--gold); }
+    .heat-stars { color: #ef4444; font-size: 13px; letter-spacing: 1px; }
+    .combo-pill { background: linear-gradient(135deg, #f59e0b, #ef4444); color: #fff; font-size: 11.5px; font-weight: 900; padding: 2px 8px; border-radius: 999px; display: none; }
+    .stamina-wrap { width: 46px; height: 7px; background: #0f172a; border-radius: 99px; overflow: hidden; }
+    .stamina-fill { height: 100%; width: 100%; background: var(--cyan); }
+
+    .tools-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; pointer-events: auto; }
+    .tool-btn { background: var(--glass); backdrop-filter: blur(8px); color: var(--text); border: 1px solid rgba(255,255,255,0.18); padding: 5px 10px; border-radius: 999px; font-family: inherit; font-size: 11.5px; font-weight: 800; cursor: pointer; }
+    .tool-btn:hover { border-color: var(--gold); color: var(--gold); }
+    .fps-pill { background: rgba(16,185,129,0.16); border: 1px solid rgba(16,185,129,0.4); color: var(--green); font-size: 10.5px; font-weight: 800; padding: 4px 8px; border-radius: 999px; direction: ltr; }
+
+    .mission-float {
+      background: var(--glass); backdrop-filter: blur(6px); border: 1px solid rgba(34,211,238,0.38);
+      color: var(--cyan); padding: 4px 14px; border-radius: 999px; font-size: 12.5px; font-weight: 800;
+      white-space: nowrap; max-width: 94vw; overflow: hidden; text-overflow: ellipsis;
+    }
+    .event-banner {
+      background: linear-gradient(135deg, rgba(245,158,11,0.95), rgba(217,119,6,0.95));
+      color: #040812; padding: 6px 18px; border-radius: 999px; font-size: 13.5px; font-weight: 900;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.5); display: none; white-space: nowrap;
+    }
+
+    /* لوحة مطور المحرك */
+    .engine-panel {
+      position: absolute; top: 56px; right: 12px; z-index: 22; width: 245px;
+      background: rgba(8,14,28,0.95); border: 1.5px solid rgba(34,211,238,0.5);
+      border-radius: 14px; padding: 12px; font-size: 12px; display: none; box-shadow: 0 16px 40px rgba(0,0,0,0.75);
+    }
+    .engine-panel.open { display: block; }
+    .engine-panel h4 { color: var(--cyan); font-size: 13px; margin-bottom: 8px; border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 4px; }
+    .eng-row { display: flex; justify-content: space-between; margin-bottom: 4px; color: var(--muted); }
+    .eng-row strong { color: var(--gold); direction: ltr; }
+    .eng-btn { width: 100%; margin-top: 6px; padding: 6px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.18); background: #1e293b; color: #fff; font-family: inherit; font-size: 11.5px; font-weight: 800; cursor: pointer; }
+    .eng-btn.active { border-color: var(--green); color: var(--green); }
+
+    #radar { position: absolute; top: 118px; left: 12px; width: 118px; height: 88px; background: rgba(7,13,25,0.78); border: 1.5px solid rgba(245,158,11,0.55); border-radius: 12px; z-index: 13; pointer-events: none; }
+    .active-event-pill { position: absolute; top: 118px; right: 12px; background: var(--glass); border: 1px solid rgba(34,211,238,0.45); color: var(--cyan); padding: 4px 12px; border-radius: 999px; font-size: 12px; font-weight: 800; z-index: 13; pointer-events: none; display: none; }
+
+    #labelsLayer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 11; }
+    .pool-label { position: absolute; top: 0; left: 0; display: none; will-change: transform; white-space: nowrap; pointer-events: none; }
+    .tag-3d { background: rgba(11,19,36,0.88); color: #fef08a; border: 1px solid rgba(245,158,11,0.45); padding: 2px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 800; }
+    .speech-3d { background: rgba(255,255,255,0.92); color: #0f172a; padding: 2px 9px; border-radius: 10px; font-size: 11px; font-weight: 800; box-shadow: 0 4px 12px rgba(0,0,0,0.4); }
+    .float-3d { font-size: 16px; font-weight: 900; text-shadow: 0 2px 10px rgba(0,0,0,0.95); }
+
+    .hotbar { position: absolute; bottom: 42px; left: 50%; transform: translateX(-50%); z-index: 17; display: flex; gap: 8px; background: var(--glass); backdrop-filter: blur(8px); border: 1.5px solid rgba(245,158,11,0.4); padding: 6px 10px; border-radius: 18px; }
+    .slot-btn { background: rgba(25,38,64,0.9); border: 1.5px solid rgba(255,255,255,0.16); color: var(--text); border-radius: 12px; padding: 6px 12px; display: flex; align-items: center; gap: 6px; font-family: inherit; font-size: 12.5px; font-weight: 800; cursor: pointer; }
+    .slot-btn:hover:not(:disabled) { border-color: var(--gold); transform: translateY(-2px); }
+    .slot-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+    .slot-key { font-size: 10px; background: rgba(245,158,11,0.2); color: var(--gold); padding: 1px 5px; border-radius: 5px; font-weight: 900; }
+    .slot-qty { background: var(--cyan); color: #040812; font-size: 11px; font-weight: 900; padding: 0 6px; border-radius: 999px; }
+
+    .controls-layer { position: absolute; bottom: 18px; left: 18px; right: 18px; z-index: 16; display: flex; justify-content: space-between; align-items: flex-end; pointer-events: none; direction: ltr; }
+    .controls-layer.hidden { display: none; }
+    .joy-base { width: 120px; height: 120px; border-radius: 50%; background: rgba(15,23,42,0.55); border: 2px solid rgba(255,255,255,0.22); backdrop-filter: blur(4px); position: relative; pointer-events: auto; touch-action: none; }
+    .joy-knob { width: 50px; height: 50px; border-radius: 50%; background: radial-gradient(circle at 30% 30%, #fbbf24, #d97706); border: 2px solid #fff; position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%); pointer-events: none; }
+    .right-buttons { display: flex; align-items: flex-end; gap: 10px; pointer-events: auto; direction: rtl; }
+    .sprint-round { width: 62px; height: 62px; border-radius: 50%; background: rgba(14,165,233,0.85); color: #040812; border: 2px solid rgba(255,255,255,0.45); font-family: inherit; font-size: 12.5px; font-weight: 900; cursor: pointer; }
+    .action-round { min-width: 114px; height: 86px; padding: 0 16px; border-radius: 26px; background: rgba(245,158,11,0.82); color: #040812; border: 2.5px solid rgba(255,255,255,0.45); font-family: inherit; font-size: 15px; font-weight: 900; cursor: pointer; box-shadow: 0 10px 30px rgba(0,0,0,0.5); }
+    .action-round.ready { background: linear-gradient(135deg, #10b981, #059669); color: #fff; border-color: #a7f3d0; animation: pulseBtn 0.9s ease-in-out infinite; }
+    @keyframes pulseBtn { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.06); } }
+
+    .kb-bottom-hint { position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%); z-index: 12; background: rgba(11,19,36,0.72); color: var(--muted); padding: 3px 14px; border-radius: 999px; font-size: 11px; pointer-events: none; white-space: nowrap; }
+
+    .overlay { position: absolute; inset: 0; background: rgba(4,8,18,0.92); backdrop-filter: blur(8px); display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 20px; text-align: center; z-index: 30; overflow-y: auto; }
+    .overlay.hidden { display: none; }
+    .overlay h2 { font-size: clamp(22px,4vw,30px); font-weight: 900; color: var(--gold); margin-bottom: 6px; }
+    .overlay p { font-size: 14px; color: var(--muted); margin-bottom: 14px; max-width: 640px; line-height: 1.6; }
+
+    .story-hero-btn { width: 100%; max-width: 840px; margin-bottom: 14px; background: linear-gradient(135deg, rgba(245,158,11,0.22), rgba(16,185,129,0.18)); border: 2px solid var(--gold); border-radius: 18px; padding: 16px 20px; text-align: right; color: var(--text); font-family: inherit; cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 12px; transition: transform 0.15s ease; }
+    .story-hero-btn:hover { transform: translateY(-2px); background: linear-gradient(135deg, rgba(245,158,11,0.32), rgba(16,185,129,0.24)); }
+    .story-hero-btn strong { display: block; font-size: 18px; color: var(--gold); }
+    .story-hero-btn span { font-size: 13px; color: #cbd5e1; }
+    .story-go { background: var(--gold); color: #040812; padding: 8px 18px; border-radius: 12px; font-weight: 900; font-size: 14px; white-space: nowrap; }
+
+    .roles-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; width: 100%; max-width: 840px; }
+    .role-card, .upg-card { background: rgba(25,38,64,0.92); border: 1.5px solid rgba(255,255,255,0.14); border-radius: 16px; padding: 15px; text-align: right; color: var(--text); font-family: inherit; cursor: pointer; transition: all 0.15s ease; }
+    .role-card:hover, .upg-card:hover:not(:disabled) { border-color: var(--gold); transform: translateY(-2px); background: #233457; }
+    .upg-card:disabled { opacity: 0.45; cursor: not-allowed; }
+    .role-card strong, .upg-card strong { display: block; font-size: 16px; color: var(--gold); margin-bottom: 4px; }
+    .role-card span, .upg-card span { font-size: 13px; color: var(--muted); line-height: 1.45; display: block; }
+
+    .dilemma-card { width: 100%; max-width: 560px; background: rgba(15,23,42,0.97); border: 2px solid var(--gold); border-radius: 22px; padding: 24px; text-align: right; box-shadow: 0 24px 60px rgba(0,0,0,0.85); }
+    .dilemma-badge { display: inline-block; background: rgba(245,158,11,0.18); color: var(--gold); padding: 3px 12px; border-radius: 999px; font-size: 12px; font-weight: 800; margin-bottom: 8px; }
+    .dilemma-card h3 { font-size: 21px; font-weight: 900; color: #fff; margin-bottom: 8px; }
+    .dilemma-card p { font-size: 14.5px; color: #cbd5e1; margin-bottom: 14px; line-height: 1.65; }
+    .story-goal-box { background: rgba(16,185,129,0.14); border: 1px solid rgba(16,185,129,0.45); color: #6ee7b7; border-radius: 12px; padding: 10px 14px; font-size: 13.5px; font-weight: 800; margin-bottom: 16px; }
+    .dilemma-choices { display: grid; gap: 9px; }
+    .dil-btn { background: #1e293b; border: 1.5px solid rgba(34,211,238,0.35); color: #fff; padding: 11px 14px; border-radius: 12px; font-family: inherit; font-size: 14px; font-weight: 800; text-align: right; cursor: pointer; }
+    .dil-btn:hover { border-color: var(--gold); background: #26354d; }
+    .primary-btn { background: var(--gold); color: #040812; border: none; padding: 12px 28px; border-radius: 14px; font-family: inherit; font-size: 15.5px; font-weight: 900; cursor: pointer; margin-top: 10px; }
+    .sec-btn { background: transparent; color: var(--muted); border: 1px solid rgba(255,255,255,0.2); padding: 9px 18px; border-radius: 12px; font-family: inherit; font-size: 13px; font-weight: 700; cursor: pointer; margin-top: 8px; }
+
+    @media (max-width: 720px) {
+      #radar { top: 146px; width: 88px; height: 66px; }
+      .active-event-pill { top: 146px; font-size: 11px; }
+      .kb-bottom-hint { display: none; }
+      .hotbar { bottom: 144px; padding: 5px 8px; gap: 5px; }
+      .slot-btn { padding: 5px 8px; font-size: 11px; }
+      .slot-key { display: none; }
+      .joy-base { width: 108px; height: 108px; }
+      .action-round { min-width: 96px; height: 80px; font-size: 13.5px; }
+    }
+  </style>
+</head>
+<body>
+  <div id="stage">
+    <canvas id="glCanvas"></canvas>
+    <div id="labelsLayer"></div>
+    <canvas id="radar" width="122" height="92"></canvas>
+    <div class="active-event-pill" id="activeEventPill"></div>
+
+    <div class="hud-stack">
+      <div class="top-hud">
+        <div class="stats-bar">
+          <div class="stat-pill"><small id="stageTypeLabel">الليلة</small><strong id="night-num">١</strong></div>
+          <div class="stat-pill"><small>فلوس</small><strong id="hud-money">٠ ج</strong></div>
+          <div class="stat-pill"><small>سلكان</small><strong id="hud-rep">٠</strong></div>
+          <div class="stat-pill"><small>أمان</small><strong id="hud-safe">١٠٠٪</strong></div>
+          <div class="stat-pill"><small>سخونة</small><span class="heat-stars" id="hud-heat">☆☆☆</span></div>
+          <div class="stat-pill"><small>وقت</small><strong id="hud-time">٦٥ ث</strong></div>
+          <div class="stat-pill"><small>طاقة</small><div class="stamina-wrap"><div class="stamina-fill" id="staminaFill"></div></div></div>
+          <div class="combo-pill" id="comboPill">كومبو ×٢</div>
+        </div>
+
+        <div class="tools-bar">
+          <span class="fps-pill" id="fpsPill">60 FPS</span>
+          <button class="tool-btn" id="camBtn" onclick="CameraRig.toggle()">🎥 متابعة</button>
+          <button class="tool-btn" id="joyToggleBtn" onclick="InputManager.toggleTouchUI()">🎮 لمس</button>
+          <button class="tool-btn" id="qualBtn" onclick="Engine.toggleQuality()">⚡ فائقة</button>
+          <button class="tool-btn" onclick="Engine.togglePanel()">⚙️ المحرك</button>
+          <button class="tool-btn" id="muteBtn" onclick="AudioEngine.toggleMute()">🔊</button>
+          <button class="tool-btn" onclick="Engine.toggleFullscreen()">⛶</button>
+          <button class="tool-btn" onclick="Game.showMenu()">☰</button>
+        </div>
+      </div>
+      <div class="mission-float" id="missionText">كشك زعربانة 3D جاهز!</div>
+      <div class="event-banner" id="eventBanner"></div>
+    </div>
+
+    <div class="engine-panel" id="enginePanel">
+      <h4>⚙️ Zaarabana Engine 3D</h4>
+      <div class="eng-row"><span>FPS:</span><strong id="engFps">60</strong></div>
+      <div class="eng-row"><span>Draw Calls:</span><strong id="engCalls">0</strong></div>
+      <div class="eng-row"><span>Triangles:</span><strong id="engTris">0</strong></div>
+      <div class="eng-row"><span>Active Entities:</span><strong id="engEnts">0</strong></div>
+      <div class="eng-row"><span>Time Scale:</span><strong id="engSpeed">1.0x</strong></div>
+      <button class="eng-btn" id="dbgBtn" onclick="Engine.toggleDebug()">إظهار شبكة الذكاء والتصادم</button>
+      <button class="eng-btn" onclick="Engine.cycleTimeScale()">تغيير سرعة الزمن (1x / 1.5x)</button>
+      <button class="eng-btn" onclick="SaveSystem.reset()">مسح حفظ التقدم</button>
+    </div>
+
+    <div class="hotbar" id="hotbar">
+      <button class="slot-btn" id="slot1" onclick="Game.useItem(1)"><span class="slot-key">1</span><span>☕ شاي</span><span class="slot-qty" id="qty1">٢</span></button>
+      <button class="slot-btn" id="slot2" onclick="Game.useItem(2)"><span class="slot-key">2</span><span>🧨 تشتيت</span><span class="slot-qty" id="qty2">٢</span></button>
+      <button class="slot-btn" id="slot3" onclick="Game.useItem(3)"><span class="slot-key">3</span><span>🪪 تسوية</span><span class="slot-qty" id="qty3">١</span></button>
+    </div>
+
+    <div class="controls-layer" id="controlsLayer">
+      <div class="joy-base" id="joyBase"><div class="joy-knob" id="joyKnob"></div></div>
+      <div class="right-buttons">
+        <button class="sprint-round" id="sprintBtn">جري<br/>💨</button>
+        <button class="action-round" id="actionBtn" onclick="Game.doAction()">تنفيذ ⚡</button>
+      </div>
+    </div>
+
+    <div class="kb-bottom-hint">
+      اضغط على الأرض للمشي · الأسهم/WASD · 1/2/3 للأدوات · مسطرة: تنفيذ · Shift: جري · C: كاميرا · F9: المحرك | أعلى مكسب: <span id="hi-score">٠</span> ج
+    </div>
+
+    <div class="overlay" id="menuOverlay">
+      <h2>كشك زعربانة 3D — النسخة النهائية</h2>
+      <p>العب القصة الكاملة في حارة زعربانة أو انطلق في النمط الحر بالـ ٣ شخصيات مع ذكاء اصطناعي للدورية والأهالي!</p>
+
+      <button class="story-hero-btn" onclick="Game.startStoryMode()">
+        <div>
+          <strong id="storyBtnTitle">📖 نمط القصة: «حكاية ليلة زعربانة» (٥ فصول)</strong>
+          <span>العب بالـ ٣ شخصيات في قصة متصلة من افتتاح الشفت لحد التحالف الكبير!</span>
+        </div>
+        <div class="story-go">ابدأ القصة 🎬</div>
+      </button>
+
+      <div style="font-size:13px;color:var(--muted);margin-bottom:8px;font-weight:800;">أو اختار النمط الحر (ليالي مفتوحة + متجر):</div>
+      <div class="roles-grid">
+        <button class="role-card" onclick="Game.startFreeRun('kiosk')">
+          <strong>☕ المعلم عبده (الكشك)</strong>
+          <span>خدم الزباين، افْزَع لحمو، واطرد كيمو من قدام الكشك.</span>
+        </button>
+        <button class="role-card" onclick="Game.startFreeRun('dealer')">
+          <strong>🕶️ كيمو (الديلر)</strong>
+          <span>استخبى ورا العمارات من الكشاف، واشتت الدورية بـ 🧨.</span>
+        </button>
+        <button class="role-card" onclick="Game.startFreeRun('customer')">
+          <strong>🧢 حمو (الزبون)</strong>
+          <span>خلّص مشاويرك وأمانة عبده، وزوغ من السمسار.</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="overlay hidden" id="storyOverlay">
+      <div class="dilemma-card">
+        <div class="dilemma-badge" id="stBadge">📖 الفصل ١ من ٥</div>
+        <h3 id="stTitle"></h3>
+        <p id="stDialogue"></p>
+        <div class="story-goal-box" id="stGoal"></div>
+        <button class="primary-btn" style="width:100%;margin-top:0;" onclick="Game.launchStoryChapter()">يلا نبدأ الفصل! 🎬</button>
+        <button class="sec-btn" id="restartStoryBtn" style="width:100%;display:none;" onclick="Game.restartStoryFromOne()">البدء من الفصل الأول</button>
+      </div>
+    </div>
+
+    <div class="overlay hidden" id="dilemmaOverlay">
+      <div class="dilemma-card">
+        <div class="dilemma-badge">⚡ حدث مترابط في الحارة</div>
+        <h3 id="dilTitle"></h3>
+        <p id="dilDesc"></p>
+        <div class="dilemma-choices" id="dilChoices"></div>
+      </div>
+    </div>
+
+    <div class="overlay hidden" id="shopOverlay">
+      <h2 id="shopTitle">عديت الليلة بنجاح! 🎉</h2>
+      <p id="shopDesc">طوّر قدراتك واشحن أدواتك قبل الليلة الجاية!</p>
+      <div class="roles-grid" id="shopGrid"></div>
+      <button class="primary-btn" onclick="Game.nextFreeNight()">ابدأ الليلة الجاية ←</button>
+    </div>
+
+    <div class="overlay hidden" id="endOverlay">
+      <h2 id="endTitle">🚨 الليلة قفلت!</h2>
+      <p id="endDesc"></p>
+      <button class="primary-btn" id="endActionBtn" onclick="Game.showMenu()">العودة للقائمة الرئيسية</button>
+    </div>
+  </div>
+
+  <script>
+    const toAr = (n) => String(Math.round(n)).replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[d]);
+
+    const SaveSystem = {
+      KEY: 'zaarabana_final_v1',
+      data: { hiScore: 0, unlockedChapter: 0, muted: false },
+      load() {
+        try {
+          const raw = localStorage.getItem(this.KEY);
+          if (raw) Object.assign(this.data, JSON.parse(raw));
+        } catch (e) {}
+        document.getElementById('hi-score').textContent = toAr(this.data.hiScore);
+        this.updateMenuStoryLabel();
+      },
+      save() { try { localStorage.setItem(this.KEY, JSON.stringify(this.data)); } catch (e) {} },
+      updateMenuStoryLabel() {
+        const ch = this.data.unlockedChapter;
+        document.getElementById('storyBtnTitle').textContent = (ch > 0 && ch < 5)
+          ? `📖 كمل القصة (وصلت للفصل ${toAr(ch + 1)} من ٥)`
+          : '📖 نمط القصة: «حكاية ليلة زعربانة» (٥ فصول)';
+      },
+      reset() {
+        this.data = { hiScore: 0, unlockedChapter: 0, muted: false };
+        this.save();
+        document.getElementById('hi-score').textContent = '٠';
+        this.updateMenuStoryLabel();
+        Game.showBanner('🗑️ تم مسح حفظ المحرك!');
+      }
+    };
+
+    const AudioEngine = {
+      ctx: null, muted: false,
+      init() {
+        if (!this.ctx) this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+        if (this.ctx.state === 'suspended') this.ctx.resume();
+      },
+      tone(freq, dur, type = 'sine', vol = 0.08, delay = 0) {
+        if (this.muted) return;
+        try {
+          this.init();
+          const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+          o.type = type; o.frequency.setValueAtTime(freq, this.ctx.currentTime + delay);
+          g.gain.setValueAtTime(vol, this.ctx.currentTime + delay);
+          g.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + delay + dur);
+          o.connect(g); g.connect(this.ctx.destination);
+          o.start(this.ctx.currentTime + delay); o.stop(this.ctx.currentTime + delay + dur);
+        } catch (e) {}
+      },
+      toggleMute() {
+        this.muted = !this.muted; SaveSystem.data.muted = this.muted; SaveSystem.save();
+        document.getElementById('muteBtn').textContent = this.muted ? '🔇' : '🔊';
+      },
+      play(name) {
+        if (name === 'cash') { this.tone(880, 0.09, 'triangle', 0.09); this.tone(1174, 0.14, 'triangle', 0.09, 0.07); }
+        else if (name === 'serve') { this.tone(523, 0.08, 'sine', 0.08); this.tone(659, 0.12, 'sine', 0.08, 0.07); }
+        else if (name === 'warn') { this.tone(210, 0.15, 'sawtooth', 0.06); this.tone(170, 0.18, 'sawtooth', 0.06, 0.1); }
+        else if (name === 'alert') { this.tone(660, 0.09, 'square', 0.07); this.tone(880, 0.12, 'square', 0.07, 0.1); }
+        else if (name === 'boom') { this.tone(130, 0.28, 'sawtooth', 0.14); this.tone(58, 0.45, 'triangle', 0.15, 0.06); }
+        else if (name === 'tram') { this.tone(784, 0.18, 'sine', 0.05); this.tone(784, 0.22, 'sine', 0.05, 0.22); }
+        else if (name === 'hide') { this.tone(440, 0.12, 'sine', 0.06); this.tone(330, 0.15, 'sine', 0.06, 0.08); }
+        else if (name === 'thunder') { this.tone(68, 0.55, 'triangle', 0.12); this.tone(52, 0.65, 'sine', 0.1, 0.12); }
+        else if (name === 'tuktuk') { this.tone(490, 0.11, 'square', 0.05); this.tone(490, 0.12, 'square', 0.05, 0.16); }
+        else if (name === 'party') { this.tone(587, 0.1, 'triangle', 0.08); this.tone(784, 0.1, 'triangle', 0.08, 0.11); this.tone(987, 0.18, 'triangle', 0.08, 0.22); }
+        else if (name === 'powerOut') { this.tone(300, 0.15, 'sine', 0.08); this.tone(120, 0.4, 'sine', 0.08, 0.12); }
+        else if (name === 'win') { this.tone(523, 0.12, 'triangle', 0.1); this.tone(659, 0.12, 'triangle', 0.1, 0.12); this.tone(784, 0.14, 'triangle', 0.1, 0.24); this.tone(1046, 0.28, 'triangle', 0.11, 0.36); }
+      }
+    };
+
+    const WorldData = {
+      buildings: [
+        { cx: -14, cz: -8.5, w: 9, d: 6,   h: 6.5, color: 0x1e293b, roof: 0x334155, name: 'عمارة السلامة', signBg: '#0f172a' },
+        { cx: 14,  cz: -8.5, w: 9, d: 6,   h: 5.2, color: 0x134e4a, roof: 0x0f766e, name: 'قهوة محطة السوق', signBg: '#064e3b' },
+        { cx: 0,   cz: -1.5, w: 7, d: 4.5, h: 3.4, color: 0x78350f, roof: 0xf59e0b, name: 'كشك عبده ☕', signBg: '#451a03', isKiosk: true },
+        { cx: -14, cz: 9,    w: 9, d: 6,   h: 4.8, color: 0x431407, roof: 0x9a3412, name: 'مخبز زعربانة', signBg: '#7c2d12' },
+        { cx: 14,  cz: 9,    w: 9, d: 6,   h: 4.5, color: 0x14532d, roof: 0x15803d, name: 'سوق الخضار', signBg: '#14532d' }
+      ],
+      spots: [
+        { id: 'kiosk',  x: 0,   z: 2.5,   label: 'كشك عبده ☕' },
+        { id: 'bakery', x: -14, z: 4.5,   label: 'مخبز زعربانة 🥖' },
+        { id: 'cafe',   x: 14,  z: -4.0,  label: 'قهوة محطة السوق' },
+        { id: 'market', x: 14,  z: 4.5,   label: 'سوق الخضار 🥬' },
+        { id: 'alley',  x: -14, z: -4.0,  label: 'حارة السلامة' },
+        { id: 'tram',   x: 0,   z: -13.5, label: 'محطة الترام 🚋' }
+      ],
+      patrolPath: [
+        { x: -6.8, z: -13.2 }, { x: 6.8, z: -13.2 }, { x: 6.8, z: 3.2 },
+        { x: 6.8, z: 15.0 },   { x: -6.8, z: 15.0 }, { x: -6.8, z: 3.2 }
+      ],
+      navNodes: [
+        { x: -20, z: -13.2 }, { x: -6.8, z: -13.2 }, { x: 0, z: -13.5 }, { x: 6.8, z: -13.2 },
+        { x: -6.8, z: 3.2 },  { x: 0, z: 3.2 },      { x: 6.8, z: 3.2 },
+        { x: -6.8, z: 15.0 }, { x: 0, z: 15.0 },     { x: 6.8, z: 15.0 },
+        { x: -14, z: -4.0 },  { x: 14, z: -4.0 },    { x: -14, z: 4.5 },  { x: 14, z: 4.5 },
+        { x: 20, z: -13.2 },  { x: -6.8, z: -4.0 },  { x: 6.8, z: -4.0 },
+        { x: -20, z: 15.0 },  { x: 20, z: 15.0 }
+      ],
+      navAdj: [
+        [1], [0,2,15], [1,3], [2,14,16], [15,5,7,12], [4,6], [16,5,9,13],
+        [4,8,17], [7,9], [6,8,18], [15], [16], [4], [6], [3],
+        [1,4,10], [3,6,11], [7], [9]
+      ]
+    };
+
+    const PhysicsSystem = {
+      collides(x, z, r) {
+        if (x - r < -25 || x + r > 25 || z - r < -15 || z + r > 18) return true;
+        for (let i = 0; i < WorldData.buildings.length; i++) {
+          const b = WorldData.buildings[i], hw = b.w / 2, hd = b.d / 2;
+          const cx = Math.max(b.cx - hw, Math.min(x, b.cx + hw)), cz = Math.max(b.cz - hd, Math.min(z, b.cz + hd));
+          if ((x - cx) ** 2 + (z - cz) ** 2 < r * r) return true;
+        }
+        return false;
+      },
+      separateEntities(list, dt) {
+        const minDist = 1.15;
+        for (let i = 0; i < list.length; i++) {
+          const a = list[i];
+          for (let j = i + 1; j < list.length; j++) {
+            const b = list[j], dx = b.x - a.x, dz = b.z - a.z, d2 = dx * dx + dz * dz;
+            if (d2 > 0.0001 && d2 < minDist * minDist) {
+              const d = Math.sqrt(d2), push = (minDist - d) * 4.5 * dt, nx = (dx / d) * push, nz = (dz / d) * push;
+              if (!a.pinned && !this.collides(a.x - nx, a.z - nz, 0.7)) { a.x -= nx; a.z -= nz; }
+              if (!b.pinned && !this.collides(b.x + nx, b.z + nz, 0.7)) { b.x += nx; b.z += nz; }
+            }
+          }
+        }
+      },
+      segmentHitsBox(x1, z1, x2, z2, b) {
+        const hw = b.w / 2, hd = b.d / 2, minX = b.cx - hw, maxX = b.cx + hw, minZ = b.cz - hd, maxZ = b.cz + hd;
+        let t0 = 0, t1 = 1; const dx = x2 - x1, dz = z2 - z1;
+        const tests = [[-dx, x1 - minX], [dx, maxX - x1], [-dz, z1 - minZ], [dz, maxZ - z1]];
+        for (let i = 0; i < 4; i++) {
+          const p = tests[i][0], q = tests[i][1];
+          if (Math.abs(p) < 1e-6) { if (q < 0) return false; }
+          else { const r = q / p; if (p < 0) { if (r > t1) return false; if (r > t0) t0 = r; } else { if (r < t0) return false; if (r < t1) t1 = r; } }
+        }
+        return t0 <= t1;
+      },
+      hasLOS(x1, z1, x2, z2) {
+        for (let i = 0; i < WorldData.buildings.length; i++) if (this.segmentHitsBox(x1, z1, x2, z2, WorldData.buildings[i])) return false;
+        return true;
+      }
+    };
+
+    const Engine = {
+      scene: null, renderer: null, highQuality: true, debugMode: false, timeScale: 1.0,
+      debugGroup: null, lights: {}, signMeshes: [], winInst: null, bulbMat: null, rainPoints: null, rainAttr: null, rainPos: null,
+      init() {
+        const canvasEl = document.getElementById('glCanvas');
+        this.renderer = new THREE.WebGLRenderer({ canvas: canvasEl, antialias: true, powerPreference: 'high-performance' });
+        this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+        this.scene = new THREE.Scene(); this.scene.background = new THREE.Color(0x050a14); this.scene.fog = new THREE.FogExp2(0x050a14, 0.013);
+        CameraRig.init(); this.buildWorld(); ParticleFX.init(this.scene); this.buildDebugLayer();
+        window.addEventListener('resize', () => this.resize()); this.resize();
+      },
+      resize() {
+        const st = document.getElementById('stage'), w = st.clientWidth || window.innerWidth, h = st.clientHeight || window.innerHeight;
+        this.renderer.setSize(w, h, false); CameraRig.camera.aspect = w / h; CameraRig.camera.fov = (w / h) < 1.1 ? 64 : 52; CameraRig.camera.updateProjectionMatrix();
+      },
+      toggleQuality() {
+        this.highQuality = !this.highQuality; this.renderer.shadowMap.enabled = this.highQuality;
+        this.renderer.setPixelRatio(this.highQuality ? Math.min(window.devicePixelRatio || 1, 1.75) : 1);
+        this.rainPoints.visible = this.highQuality && Game.currentWorldEvent === 'storm';
+        document.getElementById('qualBtn').textContent = this.highQuality ? '⚡ فائقة' : '⚡ سريعة';
+      },
+      togglePanel() { document.getElementById('enginePanel').classList.toggle('open'); },
+      toggleDebug() { this.debugMode = !this.debugMode; this.debugGroup.visible = this.debugMode; document.getElementById('dbgBtn').classList.toggle('active', this.debugMode); },
+      cycleTimeScale() { this.timeScale = this.timeScale === 1.0 ? 1.5 : 1.0; document.getElementById('engSpeed').textContent = this.timeScale.toFixed(1) + 'x'; },
+      toggleFullscreen() { if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {}); else document.exitFullscreen?.().catch(() => {}); },
+      makeSignTexture(text, bgColor, textColor) {
+        const c = document.createElement('canvas'); c.width = 512; c.height = 128; const g = c.getContext('2d');
+        g.fillStyle = bgColor; g.fillRect(0, 0, c.width, c.height); g.strokeStyle = '#f59e0b'; g.lineWidth = 6; g.strokeRect(4, 4, c.width - 8, c.height - 8);
+        g.fillStyle = textColor; g.font = '900 44px Cairo, Tahoma, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, c.width / 2, c.height / 2 + 4);
+        const tex = new THREE.CanvasTexture(c); tex.needsUpdate = true; return tex;
+      },
+      buildWorld() {
+        const sc = this.scene;
+        const amb = new THREE.AmbientLight(0x475569, 0.95); sc.add(amb);
+        const moon = new THREE.DirectionalLight(0x93c5fd, 0.85);
+        moon.position.set(14, 28, 12); moon.castShadow = true; moon.shadow.mapSize.set(1024, 1024);
+        moon.shadow.camera.near = 2; moon.shadow.camera.far = 75; moon.shadow.camera.left = -28; moon.shadow.camera.right = 28; moon.shadow.camera.top = 24; moon.shadow.camera.bottom = -24;
+        sc.add(moon);
+        const party = new THREE.PointLight(0xec4899, 0, 34); party.position.set(0, 7, 4); sc.add(party);
+        const flash = new THREE.SpotLight(0xfef08a, 0, 22, Math.PI / 5, 0.45, 1.2); flash.position.set(0, 2.2, 0); sc.add(flash); sc.add(flash.target);
+        this.lights = { ambient: amb, moon, party, flash };
+
+        const ground = new THREE.Mesh(new THREE.PlaneGeometry(82, 68), new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.92 }));
+        ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; sc.add(ground);
+
+        const dashInst = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.28, 1.6), new THREE.MeshBasicMaterial({ color: 0x334155 }), 18);
+        const dummy = new THREE.Object3D(); let di = 0;
+        for (let z = -14; z <= 14; z += 3.5) for (const x of [-6.8, 6.8]) if (di < 18) { dummy.position.set(x, 0.02, z); dummy.rotation.set(-Math.PI / 2, 0, 0); dummy.updateMatrix(); dashInst.setMatrixAt(di++, dummy.matrix); }
+        dashInst.instanceMatrix.needsUpdate = true; sc.add(dashInst);
+
+        const trackBase = new THREE.Mesh(new THREE.BoxGeometry(62, 0.14, 4.2), new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.85 }));
+        trackBase.position.set(0, 0.07, -18.5); sc.add(trackBase);
+        for (const rz of [-19.3, -17.7]) { const rail = new THREE.Mesh(new THREE.BoxGeometry(62, 0.1, 0.15), new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.7, roughness: 0.3 })); rail.position.set(0, 0.18, rz); sc.add(rail); }
+
+        const curbMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.9 }), winPositions = [];
+        WorldData.buildings.forEach(b => {
+          const grp = new THREE.Group(); grp.position.set(b.cx, 0, b.cz);
+          const curb = new THREE.Mesh(new THREE.BoxGeometry(b.w + 1.3, 0.16, b.d + 1.3), curbMat); curb.position.y = 0.08; curb.receiveShadow = true; grp.add(curb);
+          const body = new THREE.Mesh(new THREE.BoxGeometry(b.w, b.h, b.d), new THREE.MeshStandardMaterial({ color: b.color, roughness: 0.75 })); body.position.y = b.h / 2; body.castShadow = true; body.receiveShadow = true; grp.add(body);
+          const roof = new THREE.Mesh(new THREE.BoxGeometry(b.w + 0.5, 0.35, b.d + 0.5), new THREE.MeshStandardMaterial({ color: b.roof, roughness: 0.5 })); roof.position.y = b.h + 0.17; roof.castShadow = true; grp.add(roof);
+          const sign = new THREE.Mesh(new THREE.PlaneGeometry(b.w * 0.78, 1.15), new THREE.MeshBasicMaterial({ map: this.makeSignTexture(b.name, b.signBg, '#fef08a') }));
+          sign.position.set(0, b.isKiosk ? b.h - 0.5 : 2.3, b.d / 2 + 0.04); grp.add(sign); this.signMeshes.push({ mesh: sign, b });
+
+          if (b.isKiosk) {
+            const counter = new THREE.Mesh(new THREE.BoxGeometry(b.w * 0.85, 0.22, 0.9), new THREE.MeshStandardMaterial({ color: 0xfbbf24, roughness: 0.4 })); counter.position.set(0, 1.15, b.d / 2 + 0.42); grp.add(counter);
+            const fridge = new THREE.Mesh(new THREE.BoxGeometry(1.1, 2.2, 0.9), new THREE.MeshStandardMaterial({ color: 0xe0f2fe, emissive: 0x0284c7, emissiveIntensity: 0.45 })); fridge.position.set(-b.w / 2 - 0.35, 1.1, 0); grp.add(fridge);
+            const kLight = new THREE.PointLight(0xf59e0b, 2.0, 16); kLight.position.set(0, 2.5, b.d / 2 + 1.5); grp.add(kLight);
+          } else {
+            for (let wx = -2.4; wx <= 2.4; wx += 2.4) winPositions.push({ x: b.cx + wx, y: b.h - 1.2, z: b.cz + b.d / 2 + 0.03 });
+          }
+          if (b.name.includes('قهوة')) {
+            for (const tx of [-2.2, 2.2]) { const tbl = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 0.8, 10), new THREE.MeshStandardMaterial({ color: 0xd97706 })); tbl.position.set(tx, 0.45, b.d / 2 + 0.45); grp.add(tbl); }
+          } else if (b.name.includes('سوق')) {
+            const crate = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.7, 0.8), new THREE.MeshStandardMaterial({ color: 0x854d0e })); crate.position.set(-2.5, 0.4, -b.d / 2 - 0.35); grp.add(crate);
+          }
+          sc.add(grp);
+        });
+
+        [[-21.5, -13], [21.5, -13], [-21.5, 14], [21.5, 14]].forEach(([px, pz]) => {
+          const p = new THREE.Group(); p.position.set(px, 0, pz);
+          const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.32, 5.2, 8), new THREE.MeshStandardMaterial({ color: 0x78350f })); trunk.position.y = 2.6; trunk.castShadow = true; p.add(trunk);
+          const crown = new THREE.Mesh(new THREE.ConeGeometry(1.8, 1.4, 7), new THREE.MeshStandardMaterial({ color: 0x15803d })); crown.position.y = 5.4; p.add(crown); sc.add(p);
+        });
+
+        this.winInst = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.9, 0.9), new THREE.MeshBasicMaterial({ color: 0xfef08a }), winPositions.length);
+        winPositions.forEach((wp, idx) => { dummy.position.set(wp.x, wp.y, wp.z); dummy.rotation.set(0, 0, 0); dummy.updateMatrix(); this.winInst.setMatrixAt(idx, dummy.matrix); });
+        this.winInst.instanceMatrix.needsUpdate = true; sc.add(this.winInst);
+
+        document.fonts?.ready.then(() => {
+          this.signMeshes.forEach(s => { s.mesh.material.map = this.makeSignTexture(s.b.name, s.b.signBg, '#fef08a'); s.mesh.material.needsUpdate = true; });
+        });
+
+        const poleGeo = new THREE.CylinderGeometry(0.1, 0.14, 5.2, 8), poleMat = new THREE.MeshStandardMaterial({ color: 0x475569 }), bulbGeo = new THREE.SphereGeometry(0.26, 8, 8);
+        this.bulbMat = new THREE.MeshBasicMaterial({ color: 0xfde047 });
+        [[-6.8, -4], [6.8, -4], [-6.8, 12], [6.8, 12]].forEach(([lx, lz]) => {
+          const pole = new THREE.Mesh(poleGeo, poleMat); pole.position.set(lx, 2.6, lz); sc.add(pole);
+          const bulb = new THREE.Mesh(bulbGeo, this.bulbMat); bulb.position.set(lx, 5.2, lz); sc.add(bulb);
+        });
+
+        const RAIN_COUNT = 500; this.rainPos = new Float32Array(RAIN_COUNT * 3);
+        for (let i = 0; i < RAIN_COUNT; i++) { this.rainPos[i * 3] = (Math.random() - 0.5) * 56; this.rainPos[i * 3 + 1] = Math.random() * 18; this.rainPos[i * 3 + 2] = (Math.random() - 0.5) * 44; }
+        const rainGeo = new THREE.BufferGeometry(); this.rainAttr = new THREE.BufferAttribute(this.rainPos, 3); rainGeo.setAttribute('position', this.rainAttr);
+        this.rainPoints = new THREE.Points(rainGeo, new THREE.PointsMaterial({ color: 0x7dd3fc, size: 0.22, transparent: true, opacity: 0.75 }));
+        this.rainPoints.visible = false; sc.add(this.rainPoints);
+      },
+      buildDebugLayer() {
+        this.debugGroup = new THREE.Group(); this.debugGroup.visible = false;
+        const pts = [];
+        WorldData.navAdj.forEach((nbrs, i) => nbrs.forEach(j => { if (i < j) { pts.push(new THREE.Vector3(WorldData.navNodes[i].x, 0.2, WorldData.navNodes[i].z), new THREE.Vector3(WorldData.navNodes[j].x, 0.2, WorldData.navNodes[j].z)); } }));
+        this.debugGroup.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0x10b981 })));
+        WorldData.buildings.forEach(b => {
+          const box = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(b.w, 0.5, b.d)), new THREE.LineBasicMaterial({ color: 0x22d3ee }));
+          box.position.set(b.cx, 0.26, b.cz); this.debugGroup.add(box);
+        });
+        this.scene.add(this.debugGroup);
+      }
+    };
+
+    const ParticleFX = {
+      pools: {}, dummy: new THREE.Object3D(),
+      init(scene) {
+        const geo = new THREE.BoxGeometry(0.18, 0.18, 0.18);
+        const makePool = (key, color, max) => {
+          const inst = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ color }), max);
+          inst.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(inst);
+          const list = Array.from({ length: max }, () => ({ active: false, x: 0, y: -99, z: 0, vx: 0, vy: 0, vz: 0, life: 0, maxLife: 1, scale: 1 }));
+          this.pools[key] = { inst, list, max };
+        };
+        makePool('steam', 0xe2e8f0, 30); makePool('coin', 0xfbbf24, 45); makePool('spark', 0xf97316, 45);
+      },
+      reset() {
+        for (const key of Object.keys(this.pools)) {
+          const { inst, list, max } = this.pools[key];
+          for (let i = 0; i < max; i++) {
+            list[i].active = false;
+            this.dummy.position.set(0, -100, 0); this.dummy.scale.set(0.001, 0.001, 0.001); this.dummy.updateMatrix();
+            inst.setMatrixAt(i, this.dummy.matrix);
+          }
+          inst.instanceMatrix.needsUpdate = true;
+        }
+      },
+      emit(type, x, y, z, count = 1, spread = 1.5, upSpeed = 3.5, life = 0.8) {
+        const p = this.pools[type]; if (!p) return;
+        let spawned = 0;
+        for (let i = 0; i < p.max && spawned < count; i++) {
+          const it = p.list[i];
+          if (!it.active) {
+            it.active = true; it.x = x; it.y = y; it.z = z;
+            it.vx = (Math.random() - 0.5) * spread; it.vy = upSpeed * (0.6 + Math.random() * 0.6); it.vz = (Math.random() - 0.5) * spread;
+            it.life = life * (0.7 + Math.random() * 0.5); it.maxLife = it.life; it.scale = type === 'coin' ? 1.3 : 1.0;
+            spawned++;
+          }
+        }
+      },
+      update(dt) {
+        for (const key of Object.keys(this.pools)) {
+          const { inst, list, max } = this.pools[key];
+          for (let i = 0; i < max; i++) {
+            const it = list[i];
+            if (!it.active) { this.dummy.position.set(0, -100, 0); this.dummy.scale.set(0.001, 0.001, 0.001); }
+            else {
+              it.life -= dt;
+              if (it.life <= 0) { it.active = false; this.dummy.position.set(0, -100, 0); this.dummy.scale.set(0.001, 0.001, 0.001); }
+              else {
+                if (key !== 'steam') it.vy -= 9.5 * dt;
+                it.x += it.vx * dt; it.y = Math.max(0.1, it.y + it.vy * dt); it.z += it.vz * dt;
+                const s = it.scale * (it.life / it.maxLife);
+                this.dummy.position.set(it.x, it.y, it.z); this.dummy.rotation.set(it.life * 4, it.life * 3, 0); this.dummy.scale.set(s, s, s);
+              }
+            }
+            this.dummy.updateMatrix(); inst.setMatrixAt(i, this.dummy.matrix);
+          }
+          inst.instanceMatrix.needsUpdate = true;
+        }
+      }
+    };
+
+    const CameraRig = {
+      camera: null, mode: '3rd', shakeAmt: 0,
+      init() {
+        this.camera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 0.15, 130);
+        this.camera.rotation.order = 'YXZ'; this.camera.position.set(0, 17.5, 20.5); this.camera.lookAt(0, 0.8, 0);
+      },
+      shake(amount = 0.45) { this.shakeAmt = Math.max(this.shakeAmt, amount); },
+      toggle() {
+        this.mode = this.mode === '3rd' ? 'fps' : '3rd';
+        document.getElementById('camBtn').textContent = this.mode === '3rd' ? '🎥 متابعة' : '🎥 منظور أول';
+        if (Game.playerMesh) Game.playerMesh.visible = (this.mode === '3rd');
+        if (this.mode === '3rd') { Game.pState.yaw = 0; Game.pState.pitch = 0; }
+        Game.clickMoveTarget = null; Game.clickMarker.visible = false;
+      },
+      update(dt, pState, moving) {
+        const sx = (Math.random() - 0.5) * this.shakeAmt, sy = (Math.random() - 0.5) * this.shakeAmt;
+        this.shakeAmt = Math.max(0, this.shakeAmt - dt * 2.2);
+        if (this.mode === '3rd') {
+          this.camera.position.x += (pState.x * 0.6 - this.camera.position.x) * 5 * dt + sx;
+          this.camera.position.y += (17.5 - this.camera.position.y) * 5 * dt + sy;
+          this.camera.position.z += (pState.z * 0.6 + 20.5 - this.camera.position.z) * 5 * dt;
+          this.camera.lookAt(pState.x * 0.5, 0.8, pState.z * 0.5 - 1);
+        } else {
+          this.camera.position.set(pState.x + sx * 0.4, 2.05 + (moving ? Math.sin(performance.now() * 0.015) * 0.06 : 0) + sy * 0.4, pState.z);
+          this.camera.rotation.y = pState.yaw; this.camera.rotation.x = pState.pitch;
+        }
+      }
+    };
+
+    const InputManager = {
+      keys: {}, joy: { x: 0, y: 0 }, touchSprint: false, showTouchUI: false,
+      resetAll() {
+        this.keys = {}; this.joy.x = 0; this.joy.y = 0; this.touchSprint = false;
+        document.getElementById('joyKnob').style.transform = 'translate(-50%, -50%)';
+      },
+      init() {
+        this.showTouchUI = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
+        this.syncTouchUI();
+        window.addEventListener('blur', () => this.resetAll());
+        window.addEventListener('keydown', (e) => {
+          this.keys[e.code] = true;
+          if (e.code === 'Space' || e.code === 'KeyE') { e.preventDefault(); Game.doAction(); }
+          if (e.code === 'Digit1') Game.useItem(1);
+          if (e.code === 'Digit2') Game.useItem(2);
+          if (e.code === 'Digit3') Game.useItem(3);
+          if (e.code === 'KeyC') CameraRig.toggle();
+          if (e.code === 'F9') { e.preventDefault(); Engine.togglePanel(); }
+          if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
+        });
+        window.addEventListener('keyup', (e) => { this.keys[e.code] = false; });
+
+        const joyBase = document.getElementById('joyBase'), joyKnob = document.getElementById('joyKnob');
+        let joyPtr = null;
+        const updateJoy = (cx0, cy0) => {
+          const rect = joyBase.getBoundingClientRect(), cx = rect.left + rect.width / 2, cy = rect.top + rect.height / 2, maxR = rect.width * 0.38;
+          let dx = cx0 - cx, dy = cy0 - cy, d = Math.hypot(dx, dy);
+          if (d > maxR) { dx = (dx / d) * maxR; dy = (dy / d) * maxR; }
+          joyKnob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+          const nx = dx / maxR, ny = dy / maxR;
+          this.joy.x = Math.abs(nx) < 0.12 ? 0 : nx; this.joy.y = Math.abs(ny) < 0.12 ? 0 : ny;
+        };
+        joyBase.addEventListener('pointerdown', (e) => { e.preventDefault(); joyPtr = e.pointerId; joyBase.setPointerCapture(e.pointerId); updateJoy(e.clientX, e.clientY); });
+        joyBase.addEventListener('pointermove', (e) => { if (e.pointerId === joyPtr) updateJoy(e.clientX, e.clientY); });
+        const resetJoy = (e) => { if (e.pointerId !== joyPtr) return; joyPtr = null; this.joy.x = 0; this.joy.y = 0; joyKnob.style.transform = 'translate(-50%, -50%)'; };
+        joyBase.addEventListener('pointerup', resetJoy); joyBase.addEventListener('pointercancel', resetJoy);
+
+        const spBtn = document.getElementById('sprintBtn');
+        spBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); this.touchSprint = true; });
+        ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => spBtn.addEventListener(ev, () => { this.touchSprint = false; }));
+
+        const canvasEl = document.getElementById('glCanvas');
+        const raycaster = new THREE.Raycaster(), ndcVec = new THREE.Vector2();
+        const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hitPt = new THREE.Vector3();
+        let dragPtr = null, sx = 0, sy = 0, px = 0, py = 0;
+        canvasEl.addEventListener('pointerdown', (e) => { dragPtr = e.pointerId; sx = px = e.clientX; sy = py = e.clientY; });
+        canvasEl.addEventListener('pointermove', (e) => {
+          if (e.pointerId !== dragPtr || CameraRig.mode !== 'fps') return;
+          Game.pState.yaw -= (e.clientX - px) * 0.0055;
+          Game.pState.pitch = Math.max(-0.35, Math.min(0.25, Game.pState.pitch - (e.clientY - py) * 0.004));
+          px = e.clientX; py = e.clientY;
+        });
+        canvasEl.addEventListener('pointerup', (e) => {
+          if (e.pointerId !== dragPtr) return;
+          const moved = Math.hypot(e.clientX - sx, e.clientY - sy); dragPtr = null;
+          if (moved < 9 && CameraRig.mode === '3rd' && Game.running && !Game.paused) {
+            const rect = canvasEl.getBoundingClientRect();
+            ndcVec.x = ((e.clientX - rect.left) / rect.width) * 2 - 1; ndcVec.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+            raycaster.setFromCamera(ndcVec, CameraRig.camera);
+            if (raycaster.ray.intersectPlane(groundPlane, hitPt)) {
+              const tx = Math.max(-24, Math.min(24, hitPt.x)), tz = Math.max(-14, Math.min(17, hitPt.z));
+              Game.clickMoveTarget = { x: tx, z: tz }; Game.clickMarker.position.set(tx, 0.06, tz); Game.clickMarker.visible = true;
+            }
+          }
+        });
+        canvasEl.addEventListener('pointercancel', () => { dragPtr = null; });
+      },
+      syncTouchUI() { document.getElementById('controlsLayer').classList.toggle('hidden', !this.showTouchUI); },
+      toggleTouchUI() { this.showTouchUI = !this.showTouchUI; this.syncTouchUI(); }
+    };
+
+    const sharedLegGeo = new THREE.BoxGeometry(0.30, 0.68, 0.30), sharedLegMat = new THREE.MeshStandardMaterial({ color: 0x1e293b });
+    const sharedArmGeo = new THREE.BoxGeometry(0.24, 0.72, 0.24);
+    const sharedTorsoGeo = new THREE.BoxGeometry(0.88, 0.96, 0.52), sharedHeadGeo = new THREE.SphereGeometry(0.36, 12, 12);
+    const CONE_HALF_RAD = 42 * (Math.PI / 180);
+
+    const CITIZEN_PROFILES = [
+      { name: 'عم حسنين', color: 0x475569, lines: ['الشاي عند عبده حكاية', 'فين الترام يا جدعان؟', 'الجو في إسكندرية روعة'] },
+      { name: 'أم كريم',  color: 0x9d174d, lines: ['رايحة أجيب عيش طازة', 'سوق الخضار مولع نار', 'ربنا يرزقك يا عبده'] },
+      { name: 'بلية الصبي', color: 0x0f766e, lines: ['رايح القهوة وجاي', 'طلب شاي ساخن!', 'وسع يا أسطى!'] },
+      { name: 'الحاج سلامة', color: 0x6b21a8, lines: ['صلوا على النبي يا شباب', 'الشارع محتاج هدوء', 'صباح الفل على الكل'] },
+      { name: 'زيزو', color: 0x0369a1, lines: ['الماتش هيبدأ ع القهوة!', 'مستني الترام رقم ٢', 'يا مسهل الحال'] }
+    ];
+
+    const storyChapters = [
+      { badge: '📖 الفصل ١ من ٥', title: 'بداية الشفت في زعربانة', role: 'kiosk', dialogue: '«أهلاً يا معلم عبده! أول ليلة ليك في الكشك.. الناس نازلة من الترام وعايزة شاي، بس كيمو بيحاول يقف على الرصيف قبل ما الدورية تعدي!»', goalText: 'الهدف: قدّم ٣ طلبات للزباين + اطرد كيمو مرة واحدة', duration: 60, goals: { serve: 3, chaseKimo: 1 } },
+      { badge: '📖 الفصل ٢ من ٥', title: 'مشوار المخبز والسمسار', role: 'customer', dialogue: '«حمو نزل يشتري طلبات البيت من المخبز والسوق، والمعلم عبده وصّاه على أمانة يوصلها، والسمسار مراقب الشارع!»', goalText: 'الهدف: خلّص مشوارين + وصّل أمانة شاي من كشك عبده', duration: 65, goals: { errands: 2, delivery: 1 } },
+      { badge: '📖 الفصل ٣ من ٥', title: 'كيمو في الضلمة', role: 'dealer', dialogue: '«الدورية شدّت على كيمو في الحواري! استخبى ورا العمارات، اشتت الدورية بـ 🧨، وصالح المعلم عبده أو ساعد حمو!»', goalText: 'الهدف: سلّم ٣ طلبات + اتفق مع عبده أو ساعد حمو', duration: 65, goals: { deals: 3, allyAbdo: 1 } },
+      { badge: '📖 الفصل ٤ من ٥', title: 'ليلة النوة وقطع النور!', role: 'kiosk', dialogue: '«النوة ضربت والنور قطع في زعربانة! الأهالي اتجمعت على نور الكشك، وحمو وقع في فخ السمسار وبيستغيث بيك!»', goalText: 'الهدف: افْزَع لحمو مرة + قدّم ٣ طلبات في عز النوة', duration: 65, startEvent: 'blackout', goals: { rescue: 1, serve: 3 } },
+      { badge: '📖 الفصل ٥ (الأخير) من ٥', title: 'التفتيش الكبير وتحالف التلاتة', role: 'customer', dialogue: '«دوريتين نزلوا زعربانة! حمو لازم يجمع الشارع: يوصل أمانة عبده، ينبه كيمو، ويخلص ٣ مشاوير عشان الكل يشتغل في النور!»', goalText: 'الهدف: أمانة عبده (١) + تنبيه كيمو (١) + ٣ مشاوير وسط الدوريتين!', duration: 80, extraPatrol: true, goals: { delivery: 1, warnKimo: 1, errands: 3 } }
+    ];
+
+    const linkedDilemmas = {
+      kiosk: [{ title: 'كيمو بيعرض عليك «اتفاق صمت»!', desc: 'كيمو: «خد ٨٠ جنيه وسيبني أقف جنب التلاجة، بس حمو باصص!»', choices: [
+        { label: 'اطرد كيمو قدام حمو (+٢٠ سلكان، +٥٠ ج، -١ سخونة)', fn: () => { Game.rep += 20; Game.money += 50; Game.kimoChasedTimer = 14; Game.addHeat(-1); Game.spawnKioskCustomer(); return 'حمو قدّر جدعنتك!'; } },
+        { label: 'اقبل الـ ٨٠ ج (+٨٠ ج، +١ سخونة)', fn: () => { Game.money += 80; Game.addHeat(1); Game.abdoAllied = true; return '+٨٠ ج بس الدورية ركزت!'; } }
+      ]}],
+      dealer: [{ title: 'حمو مزنوق قدام المخبز!', desc: 'السمسار مضايق حمو، لو لحقته عبده هيفتحلك التمويه والكشك!', choices: [
+        { label: 'افزع لـ حمو (+٢٠ سلكان + عبده حليفك +١ شاي ☕)', fn: () => { Game.rep += 20; Game.abdoAllied = true; Game.abdoBlockedTimer = 0; Game.inv.tea++; Game.syncHotbar(); return 'عبده وحمو معاك 🤝'; } },
+        { label: 'خلص بيعة تانية (+٩٥ ج، +١ سخونة، عبده يقفل الكشك ١٢ ث)', fn: () => { Game.money += 95; Game.addHeat(1); Game.abdoBlockedTimer = 12; Game.abdoAllied = false; return '+٩٥ ج بس عبده زعل!'; } }
+      ]}],
+      customer: [{ title: 'عبده بيحذرك من كيمو!', desc: 'المعلم عبده: «كيمو مستخبي ورا الكشك والدورية داخلة علينا!»', choices: [
+        { label: 'غطي على كيمو (+٨٠ ج، +١ صاروخ 🧨، +١ سخونة)', fn: () => { Game.money += 80; Game.inv.lure++; Game.syncHotbar(); Game.addHeat(1); return 'كيمو إداك صاروخ 🧨!'; } },
+        { label: 'احمي الكشك ونبه كيمو (+٢٠ سلكان، +٤٠ ج، +١٥٪ أمان)', fn: () => { Game.rep += 20; Game.money += 40; Game.safe = Math.min(100, Game.safe + 15); return 'كسبت الكل!'; } }
+      ]}]
+    };
+
+    const Game = {
+      mode: 'free', chapterIdx: 0, chProg: {}, running: false, paused: false, role: 'kiosk', night: 1,
+      money: 0, rep: 50, safe: 100, timeLeft: 65, heat: 0,
+      inv: { tea: 2, lure: 2, pass: 1 }, upgrades: { speed: 1, stealthBonus: 0, rewardMult: 1 },
+      abdoAllied: false, abdoBlockedTimer: 0, kimoChasedTimer: 0, deliveryTarget: null,
+      playerMesh: null, patrols: [], citizens: [], npcs: [], floats: [], labelPool: [],
+      pState: { x: 0, z: 3, r: 0.85, baseSpeed: 10.8, yaw: 0, pitch: -0.05, facingAngle: 0, stamina: 100, stealthTimer: 0, stealthCd: 0 },
+      tramState: { x: -36, active: false, timer: 4 }, tukState: { x: -32, state: 'idle', timer: 13 },
+      lureState: { active: false, x: 0, z: 0, timer: 0 },
+      currentWorldEvent: 'none', worldEventTimer: 10, lightningFlash: 0,
+      comboCount: 0, comboTimer: 0, infStaminaTimer: 0, dilemmaDoneThisNight: false,
+      targetSpot: null, clickMoveTarget: null, warnCd: 0, hammoEventCd: 9, steamCd: 0,
+      lastTs: 0, fpsCount: 0, fpsTimer: 0, bannerTimeout: null,
+      tramGroup: null, tuktukGroup: null, lureMesh: null, guideArrow: null, clickMarker: null, beaconTarget: null, deliveryBeacon: null,
+
+      init() {
+        SaveSystem.load();
+        AudioEngine.muted = SaveSystem.data.muted;
+        document.getElementById('muteBtn').textContent = AudioEngine.muted ? '🔇' : '🔊';
+        Engine.init(); InputManager.init(); this.initDynamicProps();
+        for (let i = 0; i < 44; i++) {
+          const el = document.createElement('div'); el.className = 'pool-label';
+          document.getElementById('labelsLayer').appendChild(el); this.labelPool.push(el);
+        }
+        Engine.renderer.render(Engine.scene, CameraRig.camera);
+      },
+
+      initDynamicProps() {
+        const sc = Engine.scene;
+        this.tramGroup = new THREE.Group();
+        const tb = new THREE.Mesh(new THREE.BoxGeometry(9.5, 1.3, 2.4), new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.4 })); tb.position.y = 0.85; tb.castShadow = true; this.tramGroup.add(tb);
+        const tt = new THREE.Mesh(new THREE.BoxGeometry(9.5, 1.1, 2.35), new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.4 })); tt.position.y = 2.05; tt.castShadow = true; this.tramGroup.add(tt);
+        const twg = new THREE.BoxGeometry(0.9, 0.55, 2.42), twm = new THREE.MeshBasicMaterial({ color: 0xfef9c3 });
+        for (let tx = -3.5; tx <= 3.5; tx += 1.4) { const tw = new THREE.Mesh(twg, twm); tw.position.set(tx, 2.05, 0); this.tramGroup.add(tw); }
+        this.tramGroup.position.set(-36, 0, -18.5); sc.add(this.tramGroup);
+
+        this.tuktukGroup = new THREE.Group();
+        const tkb = new THREE.Mesh(new THREE.BoxGeometry(2.1, 1.2, 1.4), new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.5 })); tkb.position.y = 0.7; tkb.castShadow = true; this.tuktukGroup.add(tkb);
+        const tkr = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.9, 1.35), new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.5 })); tkr.position.y = 1.65; tkr.castShadow = true; this.tuktukGroup.add(tkr);
+        this.tuktukGroup.position.set(-32, 0, 15.0); this.tuktukGroup.visible = false; sc.add(this.tuktukGroup);
+
+        this.lureMesh = new THREE.Mesh(new THREE.SphereGeometry(0.32, 10, 10), new THREE.MeshBasicMaterial({ color: 0xf97316 }));
+        this.lureMesh.visible = false; sc.add(this.lureMesh);
+
+        this.guideArrow = new THREE.Mesh(new THREE.ConeGeometry(0.35, 0.85, 8), new THREE.MeshBasicMaterial({ color: 0xfbbf24 }));
+        this.guideArrow.rotation.x = Math.PI / 2; this.guideArrow.visible = false; sc.add(this.guideArrow);
+
+        this.clickMarker = new THREE.Mesh(new THREE.RingGeometry(0.45, 0.72, 24), new THREE.MeshBasicMaterial({ color: 0x22d3ee, side: THREE.DoubleSide }));
+        this.clickMarker.rotation.x = -Math.PI / 2; this.clickMarker.position.y = 0.06; this.clickMarker.visible = false; sc.add(this.clickMarker);
+
+        const makeBeacon = (color) => {
+          const grp = new THREE.Group();
+          const bm = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.85, 5.5, 16, 1, true), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.28, side: THREE.DoubleSide })); bm.position.y = 2.75;
+          const br = new THREE.Mesh(new THREE.RingGeometry(0.95, 1.25, 24), new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide })); br.rotation.x = -Math.PI / 2; br.position.y = 0.05;
+          grp.add(bm, br); grp.visible = false; sc.add(grp); return grp;
+        };
+        this.beaconTarget = makeBeacon(0x10b981);   // أخضر للمشوار العادي
+        this.deliveryBeacon = makeBeacon(0xf59e0b); // ذهبي لأمانة شاي عبده
+      },
+
+      createCharacter(charType, customShirt = null) {
+        const g = new THREE.Group();
+        const colors = { abdo: 0xd97706, kimo: 0x7e22ce, hammo: 0x06b6d4, patrol: 0x1d4ed8, buyer: 0x10b981, scammer: 0xea580c, citizen: 0x64748b };
+        const shirtColor = customShirt || colors[charType] || 0x10b981;
+        const legL = new THREE.Mesh(sharedLegGeo, sharedLegMat); legL.position.set(-0.22, 0.34, 0); legL.castShadow = true;
+        const legR = new THREE.Mesh(sharedLegGeo, sharedLegMat); legR.position.set(0.22, 0.34, 0); legR.castShadow = true;
+        const torso = new THREE.Mesh(sharedTorsoGeo, new THREE.MeshStandardMaterial({ color: shirtColor, roughness: 0.6 })); torso.position.y = 1.12; torso.castShadow = true;
+        const armL = new THREE.Mesh(sharedArmGeo, new THREE.MeshStandardMaterial({ color: shirtColor, roughness: 0.6 })); armL.position.set(-0.58, 1.12, 0); armL.castShadow = true;
+        const armR = new THREE.Mesh(sharedArmGeo, new THREE.MeshStandardMaterial({ color: shirtColor, roughness: 0.6 })); armR.position.set(0.58, 1.12, 0); armR.castShadow = true;
+        const head = new THREE.Mesh(sharedHeadGeo, new THREE.MeshStandardMaterial({ color: 0xfdba74, roughness: 0.6 })); head.position.y = 1.92; head.castShadow = true;
+        g.add(legL, legR, torso, armL, armR, head);
+        g.userData = { legL, legR, armL, armR, torso, walkPhase: 0 };
+
+        if (charType === 'abdo') {
+          const apron = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.85, 0.08), new THREE.MeshStandardMaterial({ color: 0xf8fafc })); apron.position.set(0, 0.96, 0.28); g.add(apron);
+          const stache = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.08, 0.08), new THREE.MeshStandardMaterial({ color: 0x0f172a })); stache.position.set(0, 1.84, 0.35); g.add(stache);
+        } else if (charType === 'kimo') {
+          const shades = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.12, 0.1), new THREE.MeshStandardMaterial({ color: 0x020617 })); shades.position.set(0, 1.95, 0.34); g.add(shades);
+          const bag = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.68, 0.28), new THREE.MeshStandardMaterial({ color: 0x1e293b })); bag.position.set(0, 1.18, -0.36); g.add(bag);
+        } else if (charType === 'hammo') {
+          const capTop = new THREE.Mesh(new THREE.SphereGeometry(0.38, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x0284c7 })); capTop.position.y = 1.96; g.add(capTop);
+          const visor = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.06, 0.32), new THREE.MeshStandardMaterial({ color: 0xf8fafc })); visor.position.set(0, 2.02, 0.34); g.add(visor);
+        } else if (charType === 'patrol') {
+          const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.18, 12), new THREE.MeshStandardMaterial({ color: 0x0f172a })); cap.position.y = 2.28; g.add(cap);
+          const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 8), new THREE.MeshBasicMaterial({ color: 0xef4444 })); beacon.position.y = 2.64; g.add(beacon); g.userData.beacon = beacon;
+          const coneMat = new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.20, side: THREE.DoubleSide });
+          const cone = new THREE.Mesh(new THREE.CircleGeometry(10.5, 22, -Math.PI / 2 - CONE_HALF_RAD, CONE_HALF_RAD * 2), coneMat);
+          cone.rotation.x = -Math.PI / 2; cone.position.y = 0.05; g.add(cone); g.userData.cone = cone; g.userData.coneMat = coneMat;
+        }
+        Engine.scene.add(g); return g;
+      },
+
+      animateWalk(mesh, moving, dt) {
+        if (!mesh || !mesh.visible) return;
+        const u = mesh.userData;
+        if (moving) {
+          u.walkPhase += dt * 13; const sw = Math.sin(u.walkPhase) * 0.55;
+          u.legL.rotation.x = sw; u.legR.rotation.x = -sw; u.armL.rotation.x = -sw * 0.85; u.armR.rotation.x = sw * 0.85;
+        } else { u.legL.rotation.x *= 0.8; u.legR.rotation.x *= 0.8; u.armL.rotation.x *= 0.8; u.armR.rotation.x *= 0.8; }
+      },
+
+      distXZ(a, b) { return Math.hypot(a.x - b.x, a.z - b.z); },
+      addFloat(x, y, z, text, color = '#f59e0b') { this.floats.push({ x, y, z, text, color, life: 1.35 }); },
+      showBanner(text, ms = 3200) {
+        const el = document.getElementById('eventBanner'); el.textContent = text; el.style.display = 'block';
+        clearTimeout(this.bannerTimeout); this.bannerTimeout = setTimeout(() => { el.style.display = 'none'; }, ms);
+      },
+
+      syncHotbar() {
+        document.getElementById('qty1').textContent = toAr(this.inv.tea);
+        document.getElementById('qty2').textContent = toAr(this.inv.lure);
+        document.getElementById('qty3').textContent = toAr(this.inv.pass);
+        document.getElementById('slot1').disabled = this.inv.tea <= 0;
+        document.getElementById('slot2').disabled = this.inv.lure <= 0;
+        document.getElementById('slot3').disabled = this.inv.pass <= 0;
+      },
+
+      addHeat(delta) {
+        this.heat = Math.max(0, Math.min(3, this.heat + delta));
+        document.getElementById('hud-heat').textContent = '★'.repeat(this.heat) + '☆'.repeat(3 - this.heat);
+        if (this.heat >= 3 && this.patrols.length < 2) {
+          this.spawnPatrol(4, 6.8, 15.0);
+          this.showBanner('🚨 السخونة ٣ نجوم! دورية تانية نزلت الشارع!'); AudioEngine.play('alert');
+        }
+      },
+
+      resetWorldEventsVisuals() {
+        this.currentWorldEvent = 'none'; Engine.rainPoints.visible = false; Engine.lights.party.intensity = 0;
+        Engine.lights.flash.intensity = 0; Engine.lights.moon.intensity = 0.85; Engine.lights.ambient.intensity = 0.95;
+        Engine.winInst.visible = true; Engine.bulbMat.color.setHex(0xfde047); Engine.scene.fog.density = 0.013;
+        for (const pt of this.patrols) if (pt.mesh.userData.cone) pt.mesh.userData.cone.scale.set(1, 1, 1);
+        document.getElementById('activeEventPill').style.display = 'none';
+      },
+
+      triggerWorldEvent(forceEv = null) {
+        const pool = ['blackout', 'party', 'storm', 'rush'];
+        const ev = forceEv || pool[(Math.random() * pool.length) | 0];
+        this.resetWorldEventsVisuals(); this.currentWorldEvent = ev;
+        const pill = document.getElementById('activeEventPill'); pill.style.display = 'block';
+
+        if (ev === 'blackout') {
+          this.worldEventTimer = forceEv ? 20 : 14;
+          Engine.lights.moon.intensity = 0.15; Engine.lights.ambient.intensity = 0.22;
+          Engine.winInst.visible = false; Engine.bulbMat.color.setHex(0x1e293b); Engine.scene.fog.density = 0.025; Engine.lights.flash.intensity = 2.6;
+          for (const pt of this.patrols) if (pt.mesh.userData.cone) pt.mesh.userData.cone.scale.set(0.68, 0.68, 1);
+          pill.textContent = '⚡ قطع النور'; this.showBanner('⚡ النور قطع! استخبى في الضلمة أو امشي بالكشاف!'); AudioEngine.play('powerOut');
+        } else if (ev === 'party') {
+          this.worldEventTimer = 12; Engine.lights.party.intensity = 3.0;
+          pill.textContent = '🎉 فرح في الحارة (+٥٠٪ مكسب)'; this.showBanner('🎉 فرح شعبي في الشارع! كل الطلبات +٥٠٪ مكسب!'); AudioEngine.play('party');
+        } else if (ev === 'storm') {
+          this.worldEventTimer = 13; Engine.rainPoints.visible = Engine.highQuality; this.lightningFlash = 1.0;
+          pill.textContent = '⛈️ نوة إسكندرية'; this.showBanner('⛈️ نوة إسكندرية هلت! الدنيا بتمطر!'); AudioEngine.play('thunder'); CameraRig.shake(0.35);
+        } else if (ev === 'rush') {
+          this.worldEventTimer = 10; pill.textContent = '🚋 زحمة الترام!'; this.showBanner('🚋 الترام نزل زحمة!'); AudioEngine.play('tram');
+          if (this.role === 'kiosk') { this.spawnKioskCustomer(); this.spawnKioskCustomer(); } else if (this.role === 'dealer') this.spawnDealerBuyer();
+        }
+      },
+
+      clearDynamicMeshes() {
+        const sc = Engine.scene;
+        if (this.playerMesh) sc.remove(this.playerMesh);
+        this.patrols.forEach(pt => sc.remove(pt.mesh)); this.patrols = [];
+        this.citizens.forEach(c => sc.remove(c.mesh)); this.citizens = [];
+        this.npcs.forEach(n => sc.remove(n.mesh)); this.npcs = [];
+        this.floats = []; this.labelPool.forEach(el => { el.style.display = 'none'; });
+        this.beaconTarget.visible = false; this.deliveryBeacon.visible = false;
+        this.clickMarker.visible = false; this.guideArrow.visible = false;
+        this.tuktukGroup.visible = false; this.lureMesh.visible = false; this.clickMoveTarget = null;
+        ParticleFX.reset();
+      },
+
+      showMenu() {
+        this.running = false; this.paused = false; InputManager.resetAll(); this.resetWorldEventsVisuals();
+        SaveSystem.updateMenuStoryLabel();
+        document.getElementById('menuOverlay').classList.remove('hidden');
+        document.getElementById('storyOverlay').classList.add('hidden');
+        document.getElementById('shopOverlay').classList.add('hidden');
+        document.getElementById('endOverlay').classList.add('hidden');
+        document.getElementById('dilemmaOverlay').classList.add('hidden');
+      },
+
+      startStoryMode() {
+        AudioEngine.init(); this.mode = 'story';
+        this.chapterIdx = SaveSystem.data.unlockedChapter < 5 ? SaveSystem.data.unlockedChapter : 0;
+        this.money = 250; this.rep = 50; this.safe = 100; this.heat = 0;
+        this.inv = { tea: 2, lure: 2, pass: 1 }; this.upgrades = { speed: 1.05, stealthBonus: 0, rewardMult: 1 };
+        this.showStoryIntro();
+      },
+
+      restartStoryFromOne() {
+        SaveSystem.data.unlockedChapter = 0; SaveSystem.save();
+        this.chapterIdx = 0; this.money = 250; this.rep = 50; this.safe = 100; this.heat = 0;
+        this.inv = { tea: 2, lure: 2, pass: 1 };
+        this.showStoryIntro();
+      },
+
+      showStoryIntro() {
+        this.running = false; this.paused = false; InputManager.resetAll(); this.resetWorldEventsVisuals();
+        const ch = storyChapters[this.chapterIdx];
+        document.getElementById('menuOverlay').classList.add('hidden');
+        document.getElementById('shopOverlay').classList.add('hidden');
+        document.getElementById('endOverlay').classList.add('hidden');
+        document.getElementById('stBadge').textContent = ch.badge;
+        document.getElementById('stTitle').textContent = ch.title;
+        document.getElementById('stDialogue').textContent = ch.dialogue;
+        document.getElementById('stGoal').textContent = ch.goalText;
+        document.getElementById('restartStoryBtn').style.display = this.chapterIdx > 0 ? 'block' : 'none';
+        document.getElementById('storyOverlay').classList.remove('hidden');
+      },
+
+      launchStoryChapter() {
+        document.getElementById('storyOverlay').classList.add('hidden');
+        const ch = storyChapters[this.chapterIdx];
+        this.role = ch.role; this.night = this.chapterIdx + 1;
+        this.chProg = { serve: 0, chaseKimo: 0, errands: 0, delivery: 0, deals: 0, allyAbdo: 0, rescue: 0, warnKimo: 0 };
+        this.startRoundSetup(ch.duration, ch.startEvent, ch.extraPatrol);
+      },
+
+      startFreeRun(r) {
+        AudioEngine.init(); this.mode = 'free'; this.role = r; this.night = 1;
+        this.money = r === 'kiosk' ? 200 : r === 'dealer' ? 150 : 300;
+        this.rep = 50; this.safe = 100; this.heat = 0;
+        this.inv = { tea: 2, lure: 2, pass: 1 }; this.upgrades = { speed: 1, stealthBonus: 0, rewardMult: 1 };
+        this.startRoundSetup(70, null, false);
+      },
+
+      startRoundSetup(duration, forceEv, extraPatrol) {
+        this.clearDynamicMeshes(); this.resetWorldEventsVisuals(); InputManager.resetAll();
+        this.running = true; this.paused = false; this.timeLeft = duration; this.safe = Math.min(100, this.safe + 20);
+        this.addHeat(0); this.syncHotbar();
+        this.warnCd = 0;
+        this.hammoEventCd = (this.mode === 'story' && (this.chapterIdx === 2 || this.chapterIdx === 3)) ? 4 : 9;
+        this.abdoAllied = false; this.abdoBlockedTimer = 0; this.kimoChasedTimer = 0; this.deliveryTarget = null;
+        this.comboCount = 0; this.comboTimer = 0; this.infStaminaTimer = 0; this.dilemmaDoneThisNight = false;
+        this.worldEventTimer = 11; this.tukState = { x: -32, state: 'idle', timer: 13 };
+        this.lureState = { active: false, x: 0, z: 0, timer: 0 };
+        this.pState.stamina = 100; this.pState.stealthTimer = 0; this.pState.stealthCd = 0;
+        this.pState.yaw = 0; this.pState.pitch = -0.05; this.pState.facingAngle = 0;
+
+        document.getElementById('stageTypeLabel').textContent = this.mode === 'story' ? 'الفصل' : 'الليلة';
+        document.getElementById('night-num').textContent = toAr(this.night);
+        document.getElementById('comboPill').style.display = 'none';
+
+        const myType = this.role === 'kiosk' ? 'abdo' : this.role === 'dealer' ? 'kimo' : 'hammo';
+        this.playerMesh = this.createCharacter(myType);
+        this.playerMesh.visible = (CameraRig.mode === '3rd');
+        this.spawnPatrol(1, -6.8, -13.2);
+        if (extraPatrol || this.night >= 3 || this.heat >= 3) this.spawnPatrol(4, 6.8, 15.0);
+
+        this.spawnCitizens();
+
+        if (this.role === 'kiosk') {
+          this.pState.x = 0; this.pState.z = 3.2;
+          this.spawnKioskCustomer(); this.spawnKioskCustomer();
+          const hm = this.createCharacter('hammo'); hm.position.set(14, 0, -4);
+          this.npcs.push({ type: 'hammo_ai', mesh: hm, x: 14, z: -4, wpIdx: 0, speed: 4.8, label: 'حمو 🧢', needHelp: false });
+          const km = this.createCharacter('kimo'); km.position.set(-6.8, 0, 15);
+          this.npcs.push({ type: 'kimo_ai', mesh: km, x: -6.8, z: 15, tx: -4.2, tz: 2.0, speed: 5.4 + this.night * 0.35, arrived: false, label: 'كيمو 🕶️' });
+        } else if (this.role === 'dealer') {
+          this.pState.x = -6.8; this.pState.z = 15.0;
+          this.spawnDealerBuyer(); this.spawnDealerBuyer();
+          const am = this.createCharacter('abdo'); am.position.set(0, 0, 1.8);
+          this.npcs.push({ type: 'abdo_ai', mesh: am, x: 0, z: 1.8, pinned: true, label: 'المعلم عبده ☕' });
+          const hm = this.createCharacter('hammo'); hm.position.set(14, 0, 4.5);
+          this.npcs.push({ type: 'hammo_ai', mesh: hm, x: 14, z: 4.5, wpIdx: 1, speed: 4.8, label: 'حمو 🧢', needHelp: false });
+        } else {
+          this.pState.x = 18; this.pState.z = 15.0;
+          this.pickNextErrand();
+          const am = this.createCharacter('abdo'); am.position.set(0, 0, 1.8);
+          this.npcs.push({ type: 'abdo_ai', mesh: am, x: 0, z: 1.8, pinned: true, label: 'المعلم عبده ☕' });
+          const km = this.createCharacter('kimo'); km.position.set(-14, 0, -4.0);
+          this.npcs.push({ type: 'kimo_ai', mesh: km, x: -14, z: -4.0, wpIdx: 0, speed: 4.9, label: 'كيمو 🕶️', cooled: 0 });
+          this.spawnScammer(-6.8, 15.0);
+          if (extraPatrol || this.night >= 2) this.spawnScammer(-14, -4.0);
+        }
+
+        this.playerMesh.position.set(this.pState.x, 0, this.pState.z);
+        this.updateMissionHUD();
+        if (forceEv) this.triggerWorldEvent(forceEv);
+
+        document.getElementById('menuOverlay').classList.add('hidden');
+        document.getElementById('shopOverlay').classList.add('hidden');
+        document.getElementById('endOverlay').classList.add('hidden');
+        document.getElementById('dilemmaOverlay').classList.add('hidden');
+        this.lastTs = performance.now();
+        requestAnimationFrame((t) => this.loop(t));
+      },
+
+      spawnCitizens() {
+        CITIZEN_PROFILES.forEach((prof, idx) => {
+          const startNode = (idx * 3 + 1) % WorldData.navNodes.length;
+          const n = WorldData.navNodes[startNode];
+          const mesh = this.createCharacter('citizen', prof.color); mesh.position.set(n.x, 0, n.z);
+          const nextChoices = WorldData.navAdj[startNode];
+          this.citizens.push({
+            mesh, x: n.x, z: n.z, curNode: startNode, prevNode: startNode,
+            targetNode: nextChoices[(Math.random() * nextChoices.length) | 0],
+            speed: 3.1 + Math.random() * 0.9, waitTimer: Math.random() * 2,
+            speech: '', speechTimer: 0, talkCd: 3 + Math.random() * 6, profile: prof
+          });
+        });
+      },
+
+      spawnPatrol(wpStart = 1, x = -6.8, z = -13.2) {
+        const mesh = this.createCharacter('patrol'); mesh.position.set(x, 0, z);
+        this.patrols.push({ mesh, x, z, wp: wpStart, speed: (this.role === 'dealer' ? 6.2 : 5.3) + (this.night - 1) * 0.5, angle: 0, aiState: 'patrol', timer: 0, targetX: x, targetZ: z, hitCd: 0, stuckTime: 0 });
+      },
+      spawnKioskCustomer() {
+        const sideX = Math.random() < 0.5 ? -6.8 : 6.8, drinks = ['شاي ☕', 'نسكافيه', 'مياة ساقعة'];
+        const mesh = this.createCharacter('buyer'); mesh.position.set(sideX, 0, 15.0);
+        this.npcs.push({ type: 'buyer', mesh, x: sideX, z: 15.0, tx: (Math.random() - 0.5) * 4.2, tz: 2.8, speed: 4.6 + this.night * 0.3, label: drinks[(Math.random() * 3) | 0], arrived: false, patience: 22 });
+      },
+      spawnDealerBuyer() {
+        const openSpots = WorldData.spots.filter(s => s.id !== 'kiosk');
+        const s = openSpots[(Math.random() * openSpots.length) | 0];
+        const mesh = this.createCharacter('buyer'), bx = s.x + (Math.random() * 2 - 1), bz = s.z;
+        mesh.position.set(bx, 0, bz);
+        const ring = new THREE.Mesh(new THREE.RingGeometry(1.0, 1.35, 24), new THREE.MeshBasicMaterial({ color: 0xa855f7, side: THREE.DoubleSide }));
+        ring.rotation.x = -Math.PI / 2; ring.position.y = 0.05; mesh.add(ring);
+        this.npcs.push({ type: 'deal', mesh, x: bx, z: bz, pinned: true, label: 'زبون مستعجل', patience: 24 });
+      },
+      spawnScammer(x, z) {
+        const mesh = this.createCharacter('scammer'); mesh.position.set(x, 0, z);
+        this.npcs.push({ type: 'scammer', mesh, x, z, speed: 4.1 + this.night * 0.3, label: 'سمسار شارع!', stun: 0, flee: false });
+      },
+      pickNextErrand() {
+        const list = WorldData.spots.filter(s => !this.targetSpot || s.id !== this.targetSpot.id);
+        this.targetSpot = list[(Math.random() * list.length) | 0];
+        this.beaconTarget.position.set(this.targetSpot.x, 0, this.targetSpot.z); this.beaconTarget.visible = true;
+        this.updateMissionHUD();
+      },
+
+      updateMissionHUD() {
+        const mEl = document.getElementById('missionText');
+        if (this.mode === 'story') {
+          const g = storyChapters[this.chapterIdx].goals, parts = [];
+          if (g.serve) parts.push(`الزباين (${toAr(Math.min(this.chProg.serve, g.serve))}/${toAr(g.serve)})`);
+          if (g.chaseKimo) parts.push(`طرد كيمو (${toAr(Math.min(this.chProg.chaseKimo, g.chaseKimo))}/${toAr(g.chaseKimo)})`);
+          if (g.rescue) parts.push(`فزعة حمو (${toAr(Math.min(this.chProg.rescue, g.rescue))}/${toAr(g.rescue)})`);
+          if (g.errands) parts.push(`مشاوير (${toAr(Math.min(this.chProg.errands, g.errands))}/${toAr(g.errands)})`);
+          if (g.delivery) parts.push(`أمانة عبده (${toAr(Math.min(this.chProg.delivery, g.delivery))}/${toAr(g.delivery)})`);
+          if (g.deals) parts.push(`طلبات (${toAr(Math.min(this.chProg.deals, g.deals))}/${toAr(g.deals)})`);
+          if (g.allyAbdo) parts.push(`صلح (${toAr(Math.min(this.chProg.allyAbdo, g.allyAbdo))}/${toAr(g.allyAbdo)})`);
+          if (g.warnKimo) parts.push(`تنبيه كيمو (${toAr(Math.min(this.chProg.warnKimo, g.warnKimo))}/${toAr(g.warnKimo)})`);
+          mEl.textContent = `الفصل ${toAr(this.chapterIdx + 1)}: ` + parts.join(' · ');
+        } else {
+          if (this.role === 'kiosk') mEl.textContent = `الليلة ${toAr(this.night)}: قدّم الطلبات قبل الصبر ما يخلص، واطرد كيمو!`;
+          else if (this.role === 'dealer') mEl.textContent = `الليلة ${toAr(this.night)}: استخبى ورا العمارات من الكشاف، واستخدم 1/2/3!`;
+          else mEl.textContent = this.deliveryTarget ? `توصيلة عبده الذهبية: ${this.deliveryTarget.label}` : `الليلة ${toAr(this.night)} — المشوار: ${this.targetSpot?.label || ''}`;
+        }
+      },
+
+      checkStoryWin() {
+        if (this.mode !== 'story') return;
+        this.updateMissionHUD();
+        const g = storyChapters[this.chapterIdx].goals;
+        for (const k of Object.keys(g)) if ((this.chProg[k] || 0) < g[k]) return;
+
+        this.running = false; InputManager.resetAll(); this.resetWorldEventsVisuals(); AudioEngine.play('win');
+        if (this.chapterIdx < storyChapters.length - 1) {
+          this.chapterIdx++;
+          if (this.chapterIdx > SaveSystem.data.unlockedChapter) { SaveSystem.data.unlockedChapter = this.chapterIdx; SaveSystem.save(); }
+          this.showBanner('🎉 تم الفصل بنجاح!', 1600);
+          setTimeout(() => this.showStoryIntro(), 1300);
+        } else {
+          SaveSystem.data.unlockedChapter = 0;
+          if (this.money > SaveSystem.data.hiScore) { SaveSystem.data.hiScore = this.money; document.getElementById('hi-score').textContent = toAr(this.money); }
+          SaveSystem.save();
+          document.getElementById('endTitle').textContent = '👑 مبروك! ختمت قصة زعربانة!';
+          document.getElementById('endDesc').textContent = `نجح التحالف! كشك عبده كبر، حمو بقى شريك التوصيل، وكيمو اشتغل في النور — بمكسب ${toAr(this.money)} جنيه!`;
+          document.getElementById('endActionBtn').textContent = 'العودة للقائمة الرئيسية';
+          document.getElementById('endActionBtn').onclick = () => this.showMenu();
+          document.getElementById('endOverlay').classList.remove('hidden');
+        }
+      },
+
+      registerCombo() {
+        this.comboCount++; this.comboTimer = 8.5;
+        const mult = this.comboCount >= 3 ? 2.0 : this.comboCount === 2 ? 1.5 : 1.0;
+        const pill = document.getElementById('comboPill');
+        if (mult > 1) { pill.style.display = 'block'; pill.textContent = `كومبو ×${toAr(mult)}`; }
+        return mult * (this.currentWorldEvent === 'party' ? 1.5 : 1.0);
+      },
+
+      useItem(slot) {
+        if (!this.running || this.paused) return;
+        AudioEngine.init();
+        if (slot === 1 && this.inv.tea > 0) {
+          this.inv.tea--; this.pState.stamina = 100; this.safe = Math.min(100, this.safe + 12); this.infStaminaTimer = 7;
+          AudioEngine.play('serve'); this.addFloat(this.pState.x, 3.0, this.pState.z, 'شاي مظبوط! +١٢٪ أمان ☕', '#10b981');
+        } else if (slot === 2 && this.inv.lure > 0) {
+          this.inv.lure--; this.lureState = { active: true, x: this.pState.x, z: this.pState.z, timer: 6.5 };
+          this.lureMesh.position.set(this.pState.x, 0.4, this.pState.z); this.lureMesh.visible = true;
+          AudioEngine.play('boom'); CameraRig.shake(0.55);
+          ParticleFX.emit('spark', this.pState.x, 0.6, this.pState.z, 22, 6.5, 6.0, 0.75);
+          this.addFloat(this.pState.x, 3.0, this.pState.z, 'بوووم! الدوريات رايحة الصوت 🧨', '#f97316');
+          for (const pt of this.patrols) if (this.distXZ(pt, this.lureState) < 28) { pt.aiState = 'investigate'; pt.timer = 6.5; pt.targetX = this.lureState.x; pt.targetZ = this.lureState.z; pt.stuckTime = 0; }
+        } else if (slot === 3 && this.inv.pass > 0) {
+          this.inv.pass--; this.pState.stealthTimer = 4.5 + this.upgrades.stealthBonus; this.addHeat(-1);
+          for (const pt of this.patrols) { pt.aiState = 'patrol'; pt.timer = 0; pt.stuckTime = 0; }
+          AudioEngine.play('hide'); this.addFloat(this.pState.x, 3.1, this.pState.z, 'تمويه وتسوية! اختفيت ٤.٥ ث 🪪', '#22d3ee');
+        }
+        this.syncHotbar();
+      },
+
+      doAction() {
+        if (!this.running || this.paused) return;
+        AudioEngine.init();
+        const mult = this.upgrades.rewardMult, p = this.pState;
+
+        if (this.role === 'kiosk') {
+          const hammo = this.npcs.find(n => n.type === 'hammo_ai');
+          if (hammo && hammo.needHelp && this.distXZ(p, hammo) < 4.0) {
+            hammo.needHelp = false; hammo.label = 'حمو 🧢';
+            const cm = this.registerCombo(), gain = Math.round(70 * mult * cm);
+            this.money += gain; this.rep += 15; this.safe = Math.min(100, this.safe + 10); this.inv.tea++; this.syncHotbar();
+            AudioEngine.play('cash'); ParticleFX.emit('coin', hammo.x, 1.8, hammo.z, 12, 3.5, 4.5, 0.8);
+            this.addFloat(hammo.x, 2.9, hammo.z, `فزعت لحمو! +${toAr(gain)} ج و☕`, '#22d3ee');
+            this.chProg.rescue = (this.chProg.rescue || 0) + 1; this.spawnKioskCustomer(); this.checkStoryWin(); return;
+          }
+          const kimo = this.npcs.find(n => n.type === 'kimo_ai');
+          if (kimo && this.kimoChasedTimer <= 0 && this.distXZ(p, kimo) < 4.0) {
+            this.kimoChasedTimer = 11; kimo.x = -6.8; kimo.z = 15.0; kimo.arrived = false;
+            kimo.mesh.position.set(kimo.x, 0, kimo.z); kimo.mesh.visible = false;
+            this.rep += Math.round(10 * mult); this.safe = Math.min(100, this.safe + 8); this.addHeat(-1); AudioEngine.play('serve');
+            this.addFloat(p.x, 2.8, p.z, 'وسع يا كيمو! +١٠ سلكان', '#22d3ee');
+            this.chProg.chaseKimo = (this.chProg.chaseKimo || 0) + 1; this.checkStoryWin(); return;
+          }
+          for (let i = this.npcs.length - 1; i >= 0; i--) {
+            const n = this.npcs[i];
+            if (n.type === 'buyer' && n.arrived && this.distXZ(p, n) < 4.2) {
+              const sb = n.patience > 12 ? 15 : 0;
+              Engine.scene.remove(n.mesh); this.npcs.splice(i, 1);
+              const cm = this.registerCombo(), gain = Math.round((45 + sb) * mult * cm);
+              this.money += gain; this.rep += 5; AudioEngine.play('cash');
+              ParticleFX.emit('coin', n.x, 1.8, n.z, 10, 3.0, 4.2, 0.75);
+              this.addFloat(n.x, 2.8, n.z, `+${toAr(gain)} ج ☕`, '#10b981');
+              this.chProg.serve = (this.chProg.serve || 0) + 1; this.checkStoryWin();
+              setTimeout(() => { if (this.running) this.spawnKioskCustomer(); }, 800); return;
+            }
+          }
+          this.addFloat(p.x, 2.8, p.z, 'قرب من الزبون أو حمو!', '#94a3b8');
+        } else if (this.role === 'dealer') {
+          const hammo = this.npcs.find(n => n.type === 'hammo_ai');
+          if (hammo && hammo.needHelp && this.distXZ(p, hammo) < 4.0) {
+            hammo.needHelp = false; hammo.label = 'حمو 🧢';
+            this.rep += 20; this.abdoAllied = true; this.inv.lure++; this.syncHotbar(); AudioEngine.play('serve');
+            this.addFloat(hammo.x, 2.9, hammo.z, 'حمو إداك 🧨 وعبده معاك!', '#22d3ee');
+            this.chProg.allyAbdo = (this.chProg.allyAbdo || 0) + 1; this.checkStoryWin(); return;
+          }
+          for (let i = this.npcs.length - 1; i >= 0; i--) {
+            const n = this.npcs[i];
+            if (n.type === 'deal' && this.distXZ(p, n) < 3.8) {
+              const sb = n.patience > 13 ? 25 : 0;
+              Engine.scene.remove(n.mesh); this.npcs.splice(i, 1);
+              const cm = this.registerCombo(), gain = Math.round((90 + sb) * mult * cm);
+              this.money += gain; this.rep += 8; AudioEngine.play('cash');
+              ParticleFX.emit('coin', n.x, 1.8, n.z, 14, 3.4, 4.5, 0.8);
+              this.addFloat(n.x, 2.8, n.z, `+${toAr(gain)} ج`, '#10b981');
+              this.chProg.deals = (this.chProg.deals || 0) + 1; this.checkStoryWin();
+              setTimeout(() => { if (this.running) this.spawnDealerBuyer(); }, 650); return;
+            }
+          }
+          const abdo = this.npcs.find(n => n.type === 'abdo_ai');
+          if (abdo && this.distXZ(p, abdo) < 4.2) {
+            if (this.abdoBlockedTimer > 0) { this.addFloat(abdo.x, 2.9, abdo.z, 'عبده مقفول منك حالياً!', '#ef4444'); return; }
+            if (!this.abdoAllied) {
+              if (this.money >= 30) {
+                this.money -= 30; this.abdoAllied = true; p.stealthTimer = 4.0 + this.upgrades.stealthBonus; p.stealthCd = 7;
+                AudioEngine.play('hide'); this.addFloat(abdo.x, 3.0, abdo.z, 'عبده غطى عليك! 🤝', '#22d3ee');
+                this.chProg.allyAbdo = (this.chProg.allyAbdo || 0) + 1; this.checkStoryWin();
+              } else this.addFloat(abdo.x, 2.9, abdo.z, 'محتاج ٣٠ ج لعبده!', '#ef4444');
+            } else if (p.stealthCd <= 0) {
+              p.stealthTimer = 4.0 + this.upgrades.stealthBonus; p.stealthCd = 7;
+              AudioEngine.play('hide'); this.addFloat(abdo.x, 3.0, abdo.z, 'تمويه شاي عند عبده ☕', '#22d3ee');
+            } else this.addFloat(abdo.x, 3.0, abdo.z, `التمويه بعد ${toAr(Math.ceil(p.stealthCd))} ث`, '#94a3b8');
+            return;
+          }
+          this.addFloat(p.x, 2.8, p.z, 'قرب من الزبون أو عبده!', '#94a3b8');
+        } else if (this.role === 'customer') {
+          for (const n of this.npcs) {
+            if (n.type === 'scammer' && n.stun <= 0 && this.distXZ(p, n) < 3.8) {
+              n.stun = 4; this.rep += 8; AudioEngine.play('serve');
+              this.addFloat(n.x, 2.8, n.z, 'في حالي يا زميلي!', '#22d3ee'); return;
+            }
+          }
+          if (this.deliveryTarget && this.distXZ(p, this.deliveryTarget) < 4.0) {
+            const cm = this.registerCombo(), gain = Math.round(95 * mult * cm);
+            this.money += gain; this.rep += 15; this.safe = Math.min(100, this.safe + 8); this.inv.tea++; this.syncHotbar();
+            AudioEngine.play('cash'); ParticleFX.emit('coin', this.deliveryTarget.x, 1.8, this.deliveryTarget.z, 14, 3.5, 4.5, 0.8);
+            this.addFloat(this.deliveryTarget.x, 3.0, this.deliveryTarget.z, `وصلت شاي عبده! +${toAr(gain)} ج`, '#10b981');
+            this.deliveryTarget = null; this.deliveryBeacon.visible = false;
+            this.chProg.delivery = (this.chProg.delivery || 0) + 1;
+            this.updateMissionHUD(); this.checkStoryWin(); return;
+          }
+          const abdo = this.npcs.find(n => n.type === 'abdo_ai');
+          if (abdo && !this.deliveryTarget && this.distXZ(p, abdo) < 4.0) {
+            const dests = WorldData.spots.filter(s => s.id !== 'kiosk');
+            this.deliveryTarget = dests[(Math.random() * dests.length) | 0];
+            this.deliveryBeacon.position.set(this.deliveryTarget.x, 0, this.deliveryTarget.z);
+            this.deliveryBeacon.visible = true;
+            this.safe = Math.min(100, this.safe + 8); p.stamina = 100; AudioEngine.play('serve');
+            this.showBanner(`☕ عبده بعت معاك شاي توصلّه للعمود الذهبي عند ${this.deliveryTarget.label}!`);
+            this.updateMissionHUD(); return;
+          }
+          const kimo = this.npcs.find(n => n.type === 'kimo_ai');
+          if (kimo && kimo.cooled <= 0 && this.distXZ(p, kimo) < 3.8) {
+            kimo.cooled = 12; this.rep += 12; this.safe = Math.min(100, this.safe + 8); AudioEngine.play('serve');
+            this.addFloat(kimo.x, 2.9, kimo.z, 'نبهت كيمو! +١٢ سلكان', '#22d3ee');
+            this.chProg.warnKimo = (this.chProg.warnKimo || 0) + 1; this.checkStoryWin(); return;
+          }
+          if (this.targetSpot && this.distXZ(p, this.targetSpot) < 3.8) {
+            const cm = this.registerCombo(), gain = Math.round(65 * mult * cm);
+            this.money += gain; this.rep += Math.round(10 * mult); this.safe = Math.min(100, this.safe + 5); AudioEngine.play('cash');
+            ParticleFX.emit('coin', this.targetSpot.x, 1.8, this.targetSpot.z, 12, 3.2, 4.2, 0.75);
+            this.addFloat(this.targetSpot.x, 3.0, this.targetSpot.z, `+${toAr(gain)} ج!`, '#10b981');
+            this.chProg.errands = (this.chProg.errands || 0) + 1; this.pickNextErrand(); this.checkStoryWin(); return;
+          }
+          this.addFloat(p.x, 2.8, p.z, 'روح للعمود الأخضر أو عبده!', '#94a3b8');
+        }
+      },
+
+      updateSmartContext() {
+        let promptText = 'تنفيذ ⚡', ready = false, guideTarget = null;
+        const p = this.pState, btn = document.getElementById('actionBtn');
+        if (this.role === 'kiosk') {
+          const kimo = this.npcs.find(n => n.type === 'kimo_ai'), hammo = this.npcs.find(n => n.type === 'hammo_ai'), buyerReady = this.npcs.find(n => n.type === 'buyer' && n.arrived);
+          if (hammo && hammo.needHelp && this.distXZ(p, hammo) < 4.0) { promptText = 'افزع لحمو 🛡️'; ready = true; }
+          else if (kimo && this.kimoChasedTimer <= 0 && this.distXZ(p, kimo) < 4.0) { promptText = 'اطرد كيمو 👊'; ready = true; }
+          else if (buyerReady && this.distXZ(p, buyerReady) < 4.2) { promptText = 'قدّم الشاي ☕'; ready = true; }
+          guideTarget = (hammo && hammo.needHelp) ? hammo : (kimo && kimo.arrived && this.kimoChasedTimer <= 0) ? kimo : buyerReady;
+        } else if (this.role === 'dealer') {
+          const abdo = this.npcs.find(n => n.type === 'abdo_ai'), hammo = this.npcs.find(n => n.type === 'hammo_ai');
+          let nearest = null, minD = 999;
+          for (const n of this.npcs) if (n.type === 'deal') { const d = this.distXZ(p, n); if (d < minD) { minD = d; nearest = n; } }
+          if (hammo && hammo.needHelp && this.distXZ(p, hammo) < 4.0) { promptText = 'ساعد حمو 🤝'; ready = true; }
+          else if (nearest && minD < 3.8) { promptText = 'سلّم الطلب 📦'; ready = true; }
+          else if (abdo && this.distXZ(p, abdo) < 4.2) {
+            if (this.abdoBlockedTimer > 0) promptText = 'عبده قافل الكشك!';
+            else if (!this.abdoAllied) { promptText = 'اتفق مع عبده (-٣٠ ج) 🤝'; ready = true; }
+            else if (p.stealthCd <= 0) { promptText = 'تمويه عند عبده 🕵️'; ready = true; }
+          }
+          guideTarget = (hammo && hammo.needHelp) ? hammo : nearest;
+        } else if (this.role === 'customer') {
+          const abdo = this.npcs.find(n => n.type === 'abdo_ai'), kimo = this.npcs.find(n => n.type === 'kimo_ai');
+          const scam = this.npcs.find(n => n.type === 'scammer' && n.stun <= 0 && this.distXZ(p, n) < 3.8);
+          if (scam) { promptText = 'ابعد السمسار ✋'; ready = true; }
+          else if (this.deliveryTarget && this.distXZ(p, this.deliveryTarget) < 4.0) { promptText = 'سلّم شاي عبده ☕'; ready = true; }
+          else if (abdo && !this.deliveryTarget && this.distXZ(p, abdo) < 4.0) { promptText = 'خد توصيلة من عبده 📦'; ready = true; }
+          else if (kimo && kimo.cooled <= 0 && this.distXZ(p, kimo) < 3.8) { promptText = 'نبه كيمو 🕶️'; ready = true; }
+          else if (this.targetSpot && this.distXZ(p, this.targetSpot) < 3.8) { promptText = 'خلّص المشوار ✅'; ready = true; }
+          guideTarget = this.deliveryTarget || this.targetSpot;
+        }
+        if (btn.textContent !== promptText) btn.textContent = promptText;
+        btn.classList.toggle('ready', ready);
+        if (guideTarget && this.distXZ(p, guideTarget) > 2.5) {
+          const ang = Math.atan2(guideTarget.x - p.x, guideTarget.z - p.z);
+          this.guideArrow.visible = true;
+          this.guideArrow.position.set(p.x + Math.sin(ang) * 1.6, 0.3, p.z + Math.cos(ang) * 1.6);
+          this.guideArrow.rotation.y = ang;
+        } else this.guideArrow.visible = false;
+      },
+
+      updatePatrols(dt) {
+        const coneLen = this.currentWorldEvent === 'blackout' ? 7.2 : 10.5, coneCos = Math.cos(CONE_HALF_RAD);
+        const patMult = this.currentWorldEvent === 'party' ? 0.65 : 1;
+        let suspect = null;
+        if (this.role === 'dealer') {
+          const covered = this.abdoAllied && this.distXZ(this.pState, WorldData.spots[0]) < 4.5;
+          if (this.pState.stealthTimer <= 0 && !covered) suspect = this.pState;
+        } else if (this.role === 'kiosk') {
+          const k = this.npcs.find(n => n.type === 'kimo_ai');
+          if (k && k.arrived && this.kimoChasedTimer <= 0 && !this.abdoAllied) suspect = k;
+        }
+
+        for (const pt of this.patrols) {
+          if (pt.hitCd > 0) pt.hitCd -= dt;
+          let sees = false;
+          if (suspect) {
+            const d = this.distXZ(pt, suspect);
+            if (d < coneLen && PhysicsSystem.hasLOS(pt.x, pt.z, suspect.x, suspect.z)) {
+              if (d < 2.4) sees = true;
+              else {
+                const fx = Math.sin(pt.angle), fz = Math.cos(pt.angle), vx = (suspect.x - pt.x) / d, vz = (suspect.z - pt.z) / d;
+                if (fx * vx + fz * vz > coneCos) sees = true;
+              }
+            }
+          }
+          if (sees) {
+            if (pt.aiState !== 'chase') { AudioEngine.play('alert'); this.addFloat(pt.x, 3.2, pt.z, 'انكشفت! مطاردة 🚨', '#ef4444'); }
+            pt.aiState = 'chase'; pt.timer = 4.2; pt.targetX = suspect.x; pt.targetZ = suspect.z; pt.stuckTime = 0;
+          } else if (pt.aiState === 'chase') { pt.timer -= dt; if (pt.timer <= 0) { pt.aiState = 'investigate'; pt.timer = 2.5; } }
+          else if (pt.aiState === 'investigate') { pt.timer -= dt; if (pt.timer <= 0) pt.aiState = 'patrol'; }
+
+          if (pt.mesh.userData.coneMat) pt.mesh.userData.coneMat.color.setHex(pt.aiState === 'chase' ? 0xef4444 : pt.aiState === 'investigate' ? 0xf97316 : 0xfacc15);
+
+          let dest = WorldData.patrolPath[pt.wp], moveSpd = pt.speed * patMult;
+          if (pt.aiState === 'chase') { dest = { x: pt.targetX, z: pt.targetZ }; moveSpd = pt.speed * 1.25; }
+          else if (pt.aiState === 'investigate') { dest = { x: pt.targetX, z: pt.targetZ }; moveSpd = pt.speed * 0.9; }
+
+          const dx = dest.x - pt.x, dz = dest.z - pt.z, d = Math.hypot(dx, dz);
+          if (d < 0.45) {
+            if (pt.aiState === 'patrol') pt.wp = (pt.wp + 1) % WorldData.patrolPath.length;
+            this.animateWalk(pt.mesh, false, dt);
+          } else {
+            const oldX = pt.x, oldZ = pt.z;
+            const vx = (dx / d) * moveSpd * dt, vz = (dz / d) * moveSpd * dt;
+            if (Math.abs(vx) > 1e-4 && !PhysicsSystem.collides(pt.x + vx, pt.z, 0.7)) pt.x += vx;
+            if (Math.abs(vz) > 1e-4 && !PhysicsSystem.collides(pt.x, pt.z + vz, 0.7)) pt.z += vz;
+
+            const actualMove = Math.hypot(pt.x - oldX, pt.z - oldZ);
+            if (actualMove < moveSpd * dt * 0.25 && pt.aiState !== 'patrol') {
+              // التفاف تلقائي ناحية أقرب شارع مفتوح لو اتحشر قدام مبنى
+              const bypassX = (pt.x < 0 ? -6.8 : 6.8) - pt.x;
+              const stepX = Math.sign(bypassX || 1) * moveSpd * dt;
+              if (!PhysicsSystem.collides(pt.x + stepX, pt.z, 0.7)) pt.x += stepX;
+              pt.stuckTime += dt;
+              if (pt.stuckTime > 1.2) { pt.aiState = 'patrol'; pt.stuckTime = 0; }
+            } else pt.stuckTime = 0;
+
+            const moved = Math.hypot(pt.x - oldX, pt.z - oldZ) > 0.002;
+            pt.angle = Math.atan2(dx, dz); pt.mesh.rotation.y = pt.angle; this.animateWalk(pt.mesh, moved, dt);
+          }
+          pt.mesh.position.set(pt.x, 0, pt.z);
+          if (pt.mesh.userData.beacon) pt.mesh.userData.beacon.material.color.setHex((Math.floor(performance.now() / 140) % 2 === 0) ? 0xef4444 : 0x3b82f6);
+
+          if (suspect && pt.aiState === 'chase' && this.distXZ(pt, suspect) < 1.8 && pt.hitCd <= 0) {
+            pt.hitCd = 2.6; this.safe -= (this.role === 'dealer' ? 26 : 20); this.addHeat(1);
+            AudioEngine.play('warn'); CameraRig.shake(0.45);
+            ParticleFX.emit('spark', suspect.x, 1.5, suspect.z, 12, 3.5, 3.5, 0.6);
+            this.addFloat(suspect.x, 3.1, suspect.z, 'الدورية قفشتك! +١ سخونة 🚨', '#ef4444');
+            pt.aiState = 'patrol';
+          }
+        }
+      },
+
+      updateCitizens(dt) {
+        for (const c of this.citizens) {
+          if (c.speechTimer > 0) c.speechTimer -= dt;
+          c.talkCd -= dt;
+          if (c.talkCd <= 0) {
+            c.talkCd = 7 + Math.random() * 7;
+            if (this.currentWorldEvent === 'blackout') { c.speech = 'النور قطع! الحمد لله الكشك منور'; c.speechTimer = 2.6; }
+            else if (this.currentWorldEvent === 'storm') { c.speech = 'يا ساتر على نوة إسكندرية!'; c.speechTimer = 2.6; }
+            else if (this.currentWorldEvent === 'party') { c.speech = 'ألف مبروك! الشارع منور 🎉'; c.speechTimer = 2.6; }
+            else if (this.tramState.active && Math.abs(c.z + 13.5) < 5) { c.speech = 'أهو الترام جه يا جدعان!'; c.speechTimer = 2.6; }
+            else if (this.tukState.state === 'warn' && c.z > 10) { c.speech = 'حاسبوا التوك توك يا ناس!'; c.speechTimer = 2.6; }
+            else { c.speech = c.profile.lines[(Math.random() * c.profile.lines.length) | 0]; c.speechTimer = 2.6; }
+          }
+          if (this.lureState.active && this.distXZ(c, this.lureState) < 6 && c.speechTimer <= 0) {
+            c.speech = 'إيه الصوت ده?! 😨'; c.speechTimer = 2.0; c.waitTimer = 0;
+          }
+          if (c.waitTimer > 0) {
+            c.waitTimer -= dt; this.animateWalk(c.mesh, this.currentWorldEvent === 'party', dt);
+            c.mesh.position.y = this.currentWorldEvent === 'party' ? Math.abs(Math.sin(performance.now() * 0.01)) * 0.25 : 0;
+            continue;
+          }
+          c.mesh.position.y = 0;
+          const dest = WorldData.navNodes[c.targetNode], dx = dest.x - c.x, dz = dest.z - c.z, d = Math.hypot(dx, dz);
+          const spd = c.speed * (this.currentWorldEvent === 'storm' ? 1.35 : 1);
+          if (d < 0.35) {
+            c.prevNode = c.curNode; c.curNode = c.targetNode;
+            const opts = WorldData.navAdj[c.curNode];
+            if (this.currentWorldEvent === 'blackout' && opts.includes(5)) c.targetNode = 5;
+            else { const filt = opts.length > 1 ? opts.filter(id => id !== c.prevNode) : opts; c.targetNode = filt[(Math.random() * filt.length) | 0]; }
+            if ([5, 11, 12, 13, 2].includes(c.curNode) && Math.random() < 0.65) c.waitTimer = 2.0 + Math.random() * 2.5;
+          } else {
+            c.x += (dx / d) * spd * dt; c.z += (dz / d) * spd * dt;
+            c.mesh.rotation.y = Math.atan2(dx, dz); this.animateWalk(c.mesh, true, dt);
+          }
+          c.mesh.position.set(c.x, 0, c.z);
+        }
+      },
+
+      openDilemmaModal() {
+        this.paused = true; InputManager.resetAll();
+        const list = linkedDilemmas[this.role], item = list[(Math.random() * list.length) | 0];
+        document.getElementById('dilTitle').textContent = item.title;
+        document.getElementById('dilDesc').textContent = item.desc;
+        const box = document.getElementById('dilChoices'); box.innerHTML = '';
+        item.choices.forEach(ch => {
+          const btn = document.createElement('button'); btn.className = 'dil-btn'; btn.textContent = ch.label;
+          btn.onclick = () => {
+            const msg = ch.fn();
+            this.money = Math.max(0, this.money); this.rep = Math.max(0, this.rep);
+            this.safe = Math.max(0, Math.min(100, this.safe));
+            AudioEngine.play('serve');
+            document.getElementById('dilemmaOverlay').classList.add('hidden');
+            this.addFloat(this.pState.x, 3.2, this.pState.z, msg, '#22d3ee');
+            this.paused = false; this.lastTs = performance.now(); requestAnimationFrame((t) => this.loop(t));
+          };
+          box.appendChild(btn);
+        });
+        document.getElementById('dilemmaOverlay').classList.remove('hidden');
+      },
+
+      update(dt) {
+        this.timeLeft -= dt;
+        if (this.timeLeft <= 0) {
+          if (this.mode === 'story') { this.loseGame('الوقت خلص قبل ما تكمّل أهداف الفصل!'); return; }
+          this.openShop(); return;
+        }
+        if (this.safe <= 0) { this.loseGame(); return; }
+        if (this.mode === 'free' && !this.dilemmaDoneThisNight && this.timeLeft < 36) { this.dilemmaDoneThisNight = true; this.openDilemmaModal(); return; }
+
+        const p = this.pState;
+        if (p.stealthTimer > 0) p.stealthTimer -= dt;
+        if (p.stealthCd > 0) p.stealthCd -= dt;
+        if (this.abdoBlockedTimer > 0) this.abdoBlockedTimer -= dt;
+        if (this.kimoChasedTimer > 0) {
+          this.kimoChasedTimer -= dt;
+          if (this.kimoChasedTimer <= 0) {
+            const k = this.npcs.find(n => n.type === 'kimo_ai');
+            if (k) k.mesh.visible = true;
+          }
+        }
+        if (this.warnCd > 0) this.warnCd -= dt;
+        if (this.infStaminaTimer > 0) this.infStaminaTimer -= dt;
+        if (this.comboTimer > 0) { this.comboTimer -= dt; if (this.comboTimer <= 0) { this.comboCount = 0; document.getElementById('comboPill').style.display = 'none'; } }
+
+        this.steamCd -= dt;
+        if (this.steamCd <= 0) { this.steamCd = 0.25; ParticleFX.emit('steam', 0.4, 2.2, 0.9, 1, 0.45, 1.3, 1.2); }
+
+        if (this.lureState.active) {
+          this.lureState.timer -= dt;
+          this.lureMesh.position.y = 0.35 + Math.abs(Math.sin(performance.now() * 0.015)) * 0.4;
+          if (this.lureState.timer <= 0) { this.lureState.active = false; this.lureMesh.visible = false; }
+        }
+
+        this.worldEventTimer -= dt;
+        if (this.worldEventTimer <= 0) {
+          if (this.currentWorldEvent === 'none') this.triggerWorldEvent();
+          else { this.resetWorldEventsVisuals(); this.worldEventTimer = 7 + Math.random() * 4; }
+        }
+        if (this.currentWorldEvent === 'storm' && Engine.highQuality) {
+          for (let i = 0; i < 500; i++) { Engine.rainPos[i * 3 + 1] -= 24 * dt; if (Engine.rainPos[i * 3 + 1] < 0) Engine.rainPos[i * 3 + 1] = 18; }
+          Engine.rainAttr.needsUpdate = true;
+        }
+        if (this.currentWorldEvent === 'party') {
+          const hues = [0xec4899, 0x22d3ee, 0xf59e0b, 0x10b981];
+          Engine.lights.party.color.setHex(hues[Math.floor(performance.now() / 240) % hues.length]);
+        }
+        if (this.lightningFlash > 0) { this.lightningFlash = Math.max(0, this.lightningFlash - dt * 2.5); Engine.lights.ambient.intensity = 0.95 + this.lightningFlash * 2.2; }
+
+        if (this.tukState.state === 'idle') {
+          this.tukState.timer -= dt;
+          if (this.tukState.timer <= 0) { this.tukState.state = 'warn'; this.tukState.timer = 1.6; AudioEngine.play('tuktuk'); this.showBanner('🛺 حاسب! توك توك طاير في شارع المحطة تحت!', 2000); }
+        } else if (this.tukState.state === 'warn') {
+          this.tukState.timer -= dt;
+          if (this.tukState.timer <= 0) { this.tukState.state = 'drive'; this.tukState.x = -30; this.tuktukGroup.visible = true; }
+        } else if (this.tukState.state === 'drive') {
+          this.tukState.x += (15 + this.night * 1.2) * dt; this.tuktukGroup.position.x = this.tukState.x;
+          if (Math.abs(p.x - this.tukState.x) < 1.8 && Math.abs(p.z - 15.0) < 1.4 && this.warnCd <= 0) {
+            this.warnCd = 1.5; this.safe -= 16; AudioEngine.play('warn'); CameraRig.shake(0.5);
+            this.addFloat(p.x, 3.0, p.z, 'حاسب التوك توك! -١٦٪ أمان', '#ef4444');
+          }
+          if (this.tukState.x > 32) { this.tukState.state = 'idle'; this.tukState.timer = 14 + Math.random() * 6; this.tuktukGroup.visible = false; }
+        }
+
+        const wantSprint = InputManager.keys['ShiftLeft'] || InputManager.keys['ShiftRight'] || InputManager.touchSprint;
+        let sprinting = false;
+        if (this.infStaminaTimer > 0) { p.stamina = 100; sprinting = wantSprint; }
+        else if (wantSprint && p.stamina > 3) { sprinting = true; p.stamina = Math.max(0, p.stamina - 32 * dt); }
+        else p.stamina = Math.min(100, p.stamina + 20 * dt);
+        document.getElementById('staminaFill').style.width = p.stamina + '%';
+
+        let vx = 0, vz = 0;
+        const spd = p.baseSpeed * this.upgrades.speed * (sprinting ? 1.55 : 1);
+        let kbX = 0, kbY = 0;
+        if (InputManager.keys['ArrowUp'] || InputManager.keys['KeyW']) kbY -= 1;
+        if (InputManager.keys['ArrowDown'] || InputManager.keys['KeyS']) kbY += 1;
+        if (InputManager.keys['ArrowLeft'] || InputManager.keys['KeyA']) kbX -= 1;
+        if (InputManager.keys['ArrowRight'] || InputManager.keys['KeyD']) kbX += 1;
+
+        const manualX = kbX !== 0 ? kbX : InputManager.joy.x, manualY = kbY !== 0 ? kbY : InputManager.joy.y;
+        if (Math.abs(manualX) > 0.05 || Math.abs(manualY) > 0.05) {
+          this.clickMoveTarget = null; this.clickMarker.visible = false;
+          if (CameraRig.mode === '3rd') {
+            vx = manualX; vz = manualY; const len = Math.hypot(vx, vz); if (len > 1) { vx /= len; vz /= len; }
+          } else {
+            if (InputManager.keys['ArrowLeft']) p.yaw += 2.3 * dt;
+            if (InputManager.keys['ArrowRight']) p.yaw -= 2.3 * dt;
+            const fwd = -manualY, strafe = (InputManager.keys['ArrowLeft'] || InputManager.keys['ArrowRight']) ? 0 : manualX;
+            vx = -Math.sin(p.yaw) * fwd + Math.cos(p.yaw) * strafe; vz = -Math.cos(p.yaw) * fwd - Math.sin(p.yaw) * strafe;
+            const len = Math.hypot(vx, vz); if (len > 1) { vx /= len; vz /= len; }
+          }
+        } else if (this.clickMoveTarget && CameraRig.mode === '3rd') {
+          const d = this.distXZ(p, this.clickMoveTarget);
+          if (d < 0.45) { this.clickMoveTarget = null; this.clickMarker.visible = false; }
+          else { vx = (this.clickMoveTarget.x - p.x) / d; vz = (this.clickMoveTarget.z - p.z) / d; }
+        }
+
+        const moving = Math.hypot(vx, vz) > 0.02;
+        const nx = p.x + vx * spd * dt; if (!PhysicsSystem.collides(nx, p.z, p.r)) p.x = nx;
+        const nz = p.z + vz * spd * dt; if (!PhysicsSystem.collides(p.x, nz, p.r)) p.z = nz;
+        this.playerMesh.position.set(p.x, 0, p.z);
+        if (moving && CameraRig.mode === '3rd') { p.facingAngle = Math.atan2(vx, vz); this.playerMesh.rotation.y = p.facingAngle; }
+        this.animateWalk(this.playerMesh, moving, dt);
+        this.playerMesh.userData.torso.material.transparent = p.stealthTimer > 0;
+        this.playerMesh.userData.torso.material.opacity = p.stealthTimer > 0 ? 0.45 : 1;
+
+        if (this.currentWorldEvent === 'blackout') {
+          const lookAng = CameraRig.mode === 'fps' ? (p.yaw + Math.PI) : p.facingAngle;
+          Engine.lights.flash.position.set(p.x, 2.1, p.z);
+          Engine.lights.flash.target.position.set(p.x + Math.sin(lookAng) * 9, 0.2, p.z + Math.cos(lookAng) * 9);
+        }
+
+        if (this.clickMarker.visible) { const sc = 0.85 + Math.sin(performance.now() * 0.01) * 0.15; this.clickMarker.scale.set(sc, sc, 1); }
+
+        CameraRig.update(dt, p, moving);
+
+        if (!this.tramState.active) { this.tramState.timer -= dt; if (this.tramState.timer <= 0) { this.tramState.active = true; this.tramState.x = -36; AudioEngine.play('tram'); } }
+        else { this.tramState.x += (12 + this.night * 1.5) * dt; if (this.tramState.x > 36) { this.tramState.active = false; this.tramState.timer = 8 + Math.random() * 5; } }
+        this.tramGroup.position.x = this.tramState.x;
+
+        this.updatePatrols(dt);
+        this.updateCitizens(dt);
+
+        this.hammoEventCd -= dt;
+        for (let i = this.npcs.length - 1; i >= 0; i--) {
+          const n = this.npcs[i];
+          if (n.type === 'hammo_ai') {
+            if (this.hammoEventCd <= 0 && !n.needHelp && (this.role === 'kiosk' || this.role === 'dealer')) {
+              this.hammoEventCd = 16; n.needHelp = true; n.label = 'حمو: الحقني! 🆘';
+              this.showBanner(this.role === 'kiosk' ? '🧢 حمو بيجري على الكشك: سمسار مضايقني يا عبده!' : '🧢 حمو مزنوق في الحارة! لو لحقته عبده هيقدرك!');
+            }
+            const targetPt = n.needHelp && this.role === 'kiosk' ? { x: 2.2, z: 3.4 } : WorldData.patrolPath[n.wpIdx];
+            const d = this.distXZ(n, targetPt);
+            if (d < 0.5) { if (!n.needHelp) n.wpIdx = (n.wpIdx + 1) % WorldData.patrolPath.length; this.animateWalk(n.mesh, false, dt); }
+            else { const vx2 = (targetPt.x - n.x) / d, vz2 = (targetPt.z - n.z) / d; n.x += vx2 * n.speed * dt; n.z += vz2 * n.speed * dt; n.mesh.rotation.y = Math.atan2(vx2, vz2); this.animateWalk(n.mesh, true, dt); }
+          } else if (n.type === 'kimo_ai') {
+            if (this.role === 'kiosk') {
+              if (this.kimoChasedTimer > 0) { this.animateWalk(n.mesh, false, dt); continue; }
+              if (!n.arrived) {
+                const d = this.distXZ(n, { x: n.tx, z: n.tz });
+                if (d < 0.35) n.arrived = true;
+                else { const vx2 = (n.tx - n.x) / d, vz2 = (n.tz - n.z) / d; n.x += vx2 * n.speed * dt; n.z += vz2 * n.speed * dt; n.mesh.rotation.y = Math.atan2(vx2, vz2); }
+              }
+              this.animateWalk(n.mesh, !n.arrived, dt);
+            } else if (this.role === 'customer') {
+              if (n.cooled > 0) n.cooled -= dt;
+              const pt = WorldData.patrolPath[(n.wpIdx + 2) % WorldData.patrolPath.length];
+              const d = this.distXZ(n, pt);
+              if (d < 0.5) n.wpIdx = (n.wpIdx + 1) % WorldData.patrolPath.length;
+              else { const vx2 = (pt.x - n.x) / d, vz2 = (pt.z - n.z) / d; n.x += vx2 * n.speed * dt; n.z += vz2 * n.speed * dt; n.mesh.rotation.y = Math.atan2(vx2, vz2); }
+              this.animateWalk(n.mesh, true, dt);
+            }
+          } else if (n.type === 'abdo_ai') {
+            n.mesh.rotation.y = Math.atan2(p.x - n.x, p.z - n.z); this.animateWalk(n.mesh, false, dt);
+          } else if (n.type === 'buyer' || n.type === 'deal') {
+            if (n.type === 'buyer' && !n.arrived) {
+              const d = this.distXZ(n, { x: n.tx, z: n.tz });
+              if (d < 0.35) { n.arrived = true; n.pinned = true; }
+              else { const vx2 = (n.tx - n.x) / d, vz2 = (n.tz - n.z) / d; n.x += vx2 * n.speed * dt; n.z += vz2 * n.speed * dt; n.mesh.rotation.y = Math.atan2(vx2, vz2); }
+              this.animateWalk(n.mesh, !n.arrived, dt);
+            }
+            if (n.arrived || n.type === 'deal') {
+              n.patience -= dt;
+              if (n.patience <= 0) {
+                Engine.scene.remove(n.mesh); this.npcs.splice(i, 1); this.rep = Math.max(0, this.rep - 6); AudioEngine.play('warn');
+                this.addFloat(n.x, 2.8, n.z, 'الزبون زهق ومشي! -٦ سلكان', '#ef4444');
+                setTimeout(() => { if (this.running) (this.role === 'kiosk' ? this.spawnKioskCustomer() : this.spawnDealerBuyer()); }, 700);
+              }
+            }
+          } else if (n.type === 'scammer') {
+            if (n.stun > 0) { n.stun -= dt; this.animateWalk(n.mesh, false, dt); continue; }
+            let nearestPat = null, patD = 999;
+            for (const pt of this.patrols) { const pd = this.distXZ(n, pt); if (pd < patD) { patD = pd; nearestPat = pt; } }
+            if (nearestPat && patD < 8.5) {
+              n.flee = true;
+              const vx2 = (n.x - nearestPat.x) / patD, vz2 = (n.z - nearestPat.z) / patD;
+              const mx = n.x + vx2 * (n.speed * 1.35) * dt; if (!PhysicsSystem.collides(mx, n.z, 0.8)) n.x = mx;
+              const mz = n.z + vz2 * (n.speed * 1.35) * dt; if (!PhysicsSystem.collides(n.x, mz, 0.8)) n.z = mz;
+              n.mesh.rotation.y = Math.atan2(vx2, vz2); this.animateWalk(n.mesh, true, dt);
+            } else {
+              n.flee = false;
+              const d = this.distXZ(n, p);
+              if (d < 14 && d > 1.1) {
+                const vx2 = (p.x - n.x) / d, vz2 = (p.z - n.z) / d;
+                const mx = n.x + vx2 * n.speed * dt; if (!PhysicsSystem.collides(mx, n.z, 0.8)) n.x = mx;
+                const mz = n.z + vz2 * n.speed * dt; if (!PhysicsSystem.collides(n.x, mz, 0.8)) n.z = mz;
+                n.mesh.rotation.y = Math.atan2(vx2, vz2); this.animateWalk(n.mesh, true, dt);
+              } else this.animateWalk(n.mesh, false, dt);
+              if (d < 1.6 && this.warnCd <= 0) {
+                this.warnCd = 1.4; this.money = Math.max(0, this.money - 25); this.safe -= 18; AudioEngine.play('warn'); CameraRig.shake(0.35);
+                this.addFloat(p.x, 2.9, p.z, 'سمسار غفلك! -٢٥ ج', '#ef4444');
+              }
+            }
+          }
+        }
+
+        // دفع فيزيائي ناعم بين كل الشخصيات ثم مزامنة جميع الـ Meshes
+        PhysicsSystem.separateEntities([p, ...this.npcs, ...this.citizens], dt);
+        this.playerMesh.position.set(p.x, 0, p.z);
+        this.npcs.forEach(n => n.mesh.position.set(n.x, 0, n.z));
+        this.citizens.forEach(c => c.mesh.position.set(c.x, c.mesh.position.y, c.z));
+
+        ParticleFX.update(dt);
+        this.updateSmartContext();
+        for (let i = this.floats.length - 1; i >= 0; i--) { this.floats[i].y += 1.8 * dt; this.floats[i].life -= dt; if (this.floats[i].life <= 0) this.floats.splice(i, 1); }
+
+        document.getElementById('hud-money').textContent = toAr(this.money) + ' ج';
+        document.getElementById('hud-rep').textContent = toAr(Math.max(0, this.rep));
+        document.getElementById('hud-safe').textContent = toAr(Math.max(0, this.safe)) + '٪';
+        document.getElementById('hud-time').textContent = toAr(Math.max(0, Math.ceil(this.timeLeft))) + ' ث';
+      },
+
+      drawRadar() {
+        const ctx = document.getElementById('radar').getContext('2d');
+        ctx.clearRect(0, 0, 122, 92);
+        const mapX = (x) => ((x + 26) / 52) * 122, mapZ = (z) => ((z + 17) / 36) * 92;
+        for (const b of WorldData.buildings) {
+          ctx.fillStyle = b.isKiosk ? 'rgba(245,158,11,0.6)' : 'rgba(148,163,184,0.3)';
+          ctx.fillRect(mapX(b.cx - b.w / 2), mapZ(b.cz - b.d / 2), (b.w / 52) * 122, (b.d / 36) * 92);
+        }
+        for (const c of this.citizens) { ctx.fillStyle = 'rgba(203,213,225,0.45)'; ctx.beginPath(); ctx.arc(mapX(c.x), mapZ(c.z), 1.8, 0, Math.PI * 2); ctx.fill(); }
+        for (const n of this.npcs) {
+          if (n.type === 'kimo_ai' && this.kimoChasedTimer > 0) continue;
+          ctx.fillStyle = n.type === 'kimo_ai' ? '#a855f7' : n.type === 'hammo_ai' ? '#38bdf8' : n.type === 'abdo_ai' ? '#f59e0b' : n.type === 'scammer' ? '#f97316' : '#10b981';
+          ctx.beginPath(); ctx.arc(mapX(n.x), mapZ(n.z), 3, 0, Math.PI * 2); ctx.fill();
+        }
+        if (this.lureState.active) { ctx.fillStyle = '#f97316'; ctx.beginPath(); ctx.arc(mapX(this.lureState.x), mapZ(this.lureState.z), 4.5, 0, Math.PI * 2); ctx.fill(); }
+        if (this.role === 'customer' && this.targetSpot) { ctx.fillStyle = '#10b981'; ctx.beginPath(); ctx.arc(mapX(this.targetSpot.x), mapZ(this.targetSpot.z), 4, 0, Math.PI * 2); ctx.fill(); }
+        if (this.role === 'customer' && this.deliveryTarget) { ctx.fillStyle = '#f59e0b'; ctx.beginPath(); ctx.arc(mapX(this.deliveryTarget.x), mapZ(this.deliveryTarget.z), 4, 0, Math.PI * 2); ctx.fill(); }
+        if (this.tukState.state === 'drive') { ctx.fillStyle = '#facc15'; ctx.fillRect(mapX(this.tukState.x) - 3, mapZ(15) - 2, 6, 4); }
+        for (const pt of this.patrols) {
+          ctx.fillStyle = pt.aiState === 'chase' ? '#ef4444' : pt.aiState === 'investigate' ? '#f97316' : '#facc15';
+          ctx.beginPath(); ctx.arc(mapX(pt.x), mapZ(pt.z), 3.6, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.fillStyle = '#22d3ee'; ctx.beginPath(); ctx.arc(mapX(this.pState.x), mapZ(this.pState.z), 3.8, 0, Math.PI * 2); ctx.fill();
+      },
+
+      tmpVec: new THREE.Vector3(),
+      updateLabelsPool() {
+        let idx = 0; const st = document.getElementById('stage'), w = st.clientWidth, h = st.clientHeight;
+        const place = (x, y, z, text, cls, color) => {
+          if (idx >= this.labelPool.length) return;
+          this.tmpVec.set(x, y, z).project(CameraRig.camera);
+          if (this.tmpVec.z > 1) return;
+          const px = (this.tmpVec.x * 0.5 + 0.5) * w, py = (-this.tmpVec.y * 0.5 + 0.5) * h;
+          const el = this.labelPool[idx++]; el.className = 'pool-label ' + cls; el.style.display = 'block';
+          el.style.color = color || '';
+          el.style.transform = `translate3d(${px}px, ${py}px, 0) translate(-50%, -100%)`;
+          if (el.textContent !== text) el.textContent = text;
+        };
+        if (CameraRig.mode === '3rd') {
+          const pName = this.role === 'kiosk' ? 'أنت (عبده ☕)' : this.role === 'dealer' ? (this.pState.stealthTimer > 0 ? 'متخفي ☕' : 'أنت (كيمو 🕶️)') : 'أنت (حمو 🧢)';
+          place(this.pState.x, 2.75, this.pState.z, pName, 'tag-3d', '#fef08a');
+        }
+        for (const pt of this.patrols) {
+          const tag = pt.aiState === 'chase' ? 'الدورية بتطاردك! 🚨' : pt.aiState === 'investigate' ? 'الدورية بتفحص ❓' : 'الدورية';
+          place(pt.x, 3.05, pt.z, tag, 'tag-3d', pt.aiState === 'chase' ? '#fca5a5' : '#fde047');
+        }
+        if (this.tukState.state === 'drive') place(this.tukState.x, 2.6, 15, 'توك توك 🛺', 'tag-3d', '#fde047');
+        for (const c of this.citizens) if (c.speechTimer > 0) place(c.x, 2.75, c.z, `${c.profile.name}: ${c.speech}`, 'speech-3d');
+        for (const n of this.npcs) {
+          if (n.type === 'kimo_ai' && this.kimoChasedTimer > 0) continue;
+          let lbl = n.stun > 0 ? 'مبعد' : n.flee ? 'السمسار بيهرب! 🏃' : n.label;
+          if ((n.type === 'buyer' && n.arrived) || n.type === 'deal') lbl += ` (${toAr(Math.ceil(n.patience))}ث)`;
+          place(n.x, 2.7, n.z, lbl, 'tag-3d', (n.patience && n.patience < 7) || n.needHelp ? '#f43f5e' : '#fef08a');
+        }
+        for (const f of this.floats) place(f.x, f.y, f.z, f.text, 'float-3d', f.color);
+        for (let i = idx; i < this.labelPool.length; i++) this.labelPool[i].style.display = 'none';
+      },
+
+      loop(ts) {
+        if (!this.running || this.paused) return;
+        const rawDt = Math.min(0.05, (ts - this.lastTs) / 1000); this.lastTs = ts;
+        const dt = rawDt * Engine.timeScale;
+
+        this.fpsCount++; this.fpsTimer += rawDt;
+        if (this.fpsTimer >= 0.5) {
+          const fps = Math.round(this.fpsCount / this.fpsTimer);
+          document.getElementById('fpsPill').textContent = fps + ' FPS';
+          document.getElementById('engFps').textContent = fps;
+          document.getElementById('engCalls').textContent = Engine.renderer.info.render.calls;
+          document.getElementById('engTris').textContent = Engine.renderer.info.render.triangles;
+          document.getElementById('engEnts').textContent = 1 + this.patrols.length + this.citizens.length + this.npcs.length;
+          this.fpsCount = 0; this.fpsTimer = 0;
+        }
+
+        this.update(dt);
+        Engine.renderer.render(Engine.scene, CameraRig.camera);
+        this.updateLabelsPool();
+        this.drawRadar();
+        if (this.running && !this.paused) requestAnimationFrame((t) => this.loop(t));
+      },
+
+      openShop() {
+        this.running = false; InputManager.resetAll(); this.resetWorldEventsVisuals(); AudioEngine.play('cash');
+        if (this.money > SaveSystem.data.hiScore) { SaveSystem.data.hiScore = this.money; document.getElementById('hi-score').textContent = toAr(this.money); SaveSystem.save(); }
+        document.getElementById('shopTitle').textContent = `عديت الليلة ${toAr(this.night)} بنجاح! 🎉`;
+        document.getElementById('shopDesc').textContent = `معاك ${toAr(this.money)} جنيه.. اشحن أدواتك وطوّر قدراتك!`;
+        const items = [
+          { id: 'tea', title: '☕ شاي طاقة (+١ أداة ١)', desc: 'يشحن طاقتك وأمانك +١٢٪', cost: 40 },
+          { id: 'lure', title: '🧨 صاروخ تشتيت (+١ أداة ٢)', desc: 'يسحب الدوريات بعيد عنك', cost: 60 },
+          { id: 'pass', title: '🪪 كرت تسوية (+١ أداة ٣)', desc: 'يلغي المطاردة وينقص نجمة سخونة', cost: 90 },
+          { id: 'speed', title: '👟 كوتشي سريع (+١٥٪ سرعة)', desc: 'تلف زعربانة وتهرب أسرع', cost: 120 },
+          { id: 'reward', title: '🤝 صيت في السوق (+٢٥٪ مكسب)', desc: 'فلوس وسلكان أكتر مع كل طلب', cost: 150 }
+        ];
+        const grid = document.getElementById('shopGrid'); grid.innerHTML = '';
+        items.forEach(it => {
+          const btn = document.createElement('button'); btn.className = 'upg-card'; btn.disabled = this.money < it.cost;
+          btn.innerHTML = `<strong>${it.title} — ${toAr(it.cost)} ج</strong><span>${it.desc}</span>`;
+          btn.onclick = () => {
+            if (this.money < it.cost) return; this.money -= it.cost;
+            if (it.id === 'tea') this.inv.tea++; if (it.id === 'lure') this.inv.lure++; if (it.id === 'pass') this.inv.pass++;
+            if (it.id === 'speed') this.upgrades.speed += 0.15; if (it.id === 'reward') this.upgrades.rewardMult += 0.25;
+            AudioEngine.play('serve'); this.syncHotbar(); this.openShop();
+          };
+          grid.appendChild(btn);
+        });
+        document.getElementById('shopOverlay').classList.remove('hidden');
+      },
+
+      nextFreeNight() { this.night++; this.startRoundSetup(70, null, false); },
+
+      loseGame(customReason = null) {
+        this.running = false; InputManager.resetAll(); this.resetWorldEventsVisuals(); AudioEngine.play('warn');
+        if (this.money > SaveSystem.data.hiScore) { SaveSystem.data.hiScore = this.money; document.getElementById('hi-score').textContent = toAr(this.money); SaveSystem.save(); }
+        document.getElementById('endTitle').textContent = this.mode === 'story' ? '❌ تعثرت في الفصل!' : '🚨 الليلة قفلت والستر راح!';
+        document.getElementById('endDesc').textContent = customReason || `وصلت لحد ${this.mode === 'story' ? 'الفصل' : 'الليلة'} ${toAr(this.night)} بمكسب ${toAr(this.money)} جنيه وسلكان ${toAr(this.rep)}.`;
+        const btn = document.getElementById('endActionBtn');
+        if (this.mode === 'story') { btn.textContent = 'أعد الفصل من جديد 🔄'; btn.onclick = () => { this.safe = 100; this.heat = 0; this.showStoryIntro(); }; }
+        else { btn.textContent = 'العودة للقائمة الرئيسية'; btn.onclick = () => this.showMenu(); }
+        document.getElementById('endOverlay').classList.remove('hidden');
+      }
+    };
+
+    Game.init();
+  </script>
+</body>
+</html>
