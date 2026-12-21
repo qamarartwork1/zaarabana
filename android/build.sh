@@ -12,7 +12,7 @@ OUT="$ROOT/android/out"
 rm -rf "$OUT" && mkdir -p "$OUT/assets/www" "$OUT/gen" "$OUT/classes" "$OUT/dexout"
 
 # 1) ملفات اللعبة جوّه التطبيق (كل حاجة من جذر الريبو ما عدا .git و android)
-(cd "$ROOT" && tar cf - --exclude=.git --exclude=android --exclude=sw.js .) | (cd "$OUT/assets/www" && tar xf -)
+(cd "$ROOT" && tar cf - --exclude=.git --exclude=android .) | (cd "$OUT/assets/www" && tar xf -)
 
 # 2) الموارد + الرابط
 "$BT/aapt2" compile --dir "$ROOT/android/res" -o "$OUT/res.zip"
