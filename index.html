@@ -323,6 +323,7 @@
       toggleMute() {
         this.muted = !this.muted; SaveSystem.data.muted = this.muted; SaveSystem.save();
         document.getElementById('muteBtn').textContent = this.muted ? '🔇' : '🔊';
+        VoiceManager.setMuted(this.muted);
       },
       play(name) {
         if (name === 'cash') { this.tone(880, 0.09, 'triangle', 0.09); this.tone(1174, 0.14, 'triangle', 0.09, 0.07); }
@@ -730,6 +731,69 @@
       ]}]
     };
 
+    // ===== مدير الأصوات: جملة واحدة بس في أي لحظة =====
+    const VoiceManager = {
+      base: '',
+      muted: false,
+      unlocked: false,
+      el: null,
+      playing: null,
+      lastAt: {}, lastKey: {}, lastKeyAt: {},
+      cooldown: { abdo: 4500, kimo: 4000, hammo: 4500, patrol: 3000, buyer: 5500, citizen: 8000 },
+      lines: {
+        abdo: { welcome: 'abdo_welcome', serve: 'abdo_serve', kimo: 'abdo_kimo', hammo: 'abdo_hammo', delivery: 'abdo_delivery', lose: 'abdo_lose', win: 'abdo_win' },
+        kimo: { arrive: 'kimo_arrive', chased: 'kimo_chased', deal: 'kimo_deal', patrol: 'kimo_patrol' },
+        hammo: { help: 'hammo_help', rescued: 'hammo_rescued', delivered: 'hammo_delivered', blackout: 'hammo_blackout' },
+        patrol: { spot: 'patrol_spot', chase: 'patrol_chase', caught: 'patrol_caught', investigate: 'patrol_investigate' },
+        buyer: { arrive: 'buyer_arrive', impatient: 'buyer_impatient', served: 'buyer_served', leave: 'buyer_leave' },
+        citizen: { tram: 'citizen_tram', blackout: 'citizen_blackout', storm: 'citizen_storm', party: 'citizen_party', tuktuk: 'citizen_tuktuk' }
+      },
+      init() {
+        if (this.el) return;
+        this.el = new Audio();
+        this.el.preload = 'auto';
+        this.el.volume = 0.92;
+        this.el.addEventListener('ended', () => { this.playing = null; });
+        this.el.addEventListener('error', () => { this.playing = null; });
+      },
+      unlock() {
+        this.init();
+        if (this.unlocked) return;
+        this.unlocked = true;
+        try {
+          this.el.src = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAgD4AAAB9AAACABAAZGF0YQAAAAA=';
+          const p = this.el.play();
+          if (p && p.then) p.then(() => { this.el.pause(); }).catch(() => {});
+        } catch (e) {}
+        this.warm();
+      },
+      warm() {
+        const keys = ['abdo_serve', 'buyer_arrive', 'patrol_spot', 'kimo_arrive', 'citizen_tram'];
+        keys.forEach(k => { try { const a = new Audio(); a.preload = 'auto'; a.src = this.base + k + '.mp3'; } catch (e) {} });
+      },
+      say(char, line, prio = 1) {
+        if (this.muted || !this.unlocked) return;
+        const map = this.lines[char];
+        const key = map && map[line];
+        if (!key) return;
+        const now = performance.now();
+        const cd = this.cooldown[char] || 5000;
+        if (this.lastAt[char] && now - this.lastAt[char] < cd) return;
+        if (this.lastKey[char] === key && now - (this.lastKeyAt[char] || 0) < 20000) return;
+        if (this.playing && this.el && !this.el.paused) {
+          if (prio <= this.playing.prio) return;
+          this.el.pause();
+        }
+        this.init();
+        this.el.src = this.base + key + '.mp3';
+        try { const p = this.el.play(); if (p && p.catch) p.catch(() => {}); } catch (e) { return; }
+        this.playing = { key: key, prio: prio, char: char };
+        this.lastAt[char] = now; this.lastKey[char] = key; this.lastKeyAt[char] = now;
+      },
+      stop() { if (this.el) { try { this.el.pause(); } catch (e) {} } this.playing = null; },
+      setMuted(m) { this.muted = !!m; if (m) this.stop(); }
+    };
+
     const Game = {
       mode: 'free', chapterIdx: 0, chProg: {}, running: false, paused: false, role: 'kiosk', night: 1,
       money: 0, rep: 50, safe: 100, timeLeft: 65, heat: 0,
@@ -749,6 +813,7 @@
         SaveSystem.load();
         AudioEngine.muted = SaveSystem.data.muted;
         document.getElementById('muteBtn').textContent = AudioEngine.muted ? '🔇' : '🔊';
+        VoiceManager.setMuted(AudioEngine.muted);
         Engine.init(); InputManager.init(); this.initDynamicProps();
         for (let i = 0; i < 44; i++) {
           const el = document.createElement('div'); el.className = 'pool-label';
@@ -875,15 +940,15 @@
           Engine.lights.moon.intensity = 0.15; Engine.lights.ambient.intensity = 0.22;
           Engine.winInst.visible = false; Engine.bulbMat.color.setHex(0x1e293b); Engine.scene.fog.density = 0.025; Engine.lights.flash.intensity = 2.6;
           for (const pt of this.patrols) if (pt.mesh.userData.cone) pt.mesh.userData.cone.scale.set(0.68, 0.68, 1);
-          pill.textContent = '⚡ قطع النور'; this.showBanner('⚡ النور قطع! استخبى في الضلمة أو امشي بالكشاف!'); AudioEngine.play('powerOut');
+          pill.textContent = '⚡ قطع النور'; this.showBanner('⚡ النور قطع! استخبى في الضلمة أو امشي بالكشاف!'); AudioEngine.play('powerOut'); VoiceManager.say('citizen', 'blackout', 2); if (this.role === 'customer') VoiceManager.say('hammo', 'blackout', 3);
         } else if (ev === 'party') {
           this.worldEventTimer = 12; Engine.lights.party.intensity = 3.0;
-          pill.textContent = '🎉 فرح في الحارة (+٥٠٪ مكسب)'; this.showBanner('🎉 فرح شعبي في الشارع! كل الطلبات +٥٠٪ مكسب!'); AudioEngine.play('party');
+          pill.textContent = '🎉 فرح في الحارة (+٥٠٪ مكسب)'; this.showBanner('🎉 فرح شعبي في الشارع! كل الطلبات +٥٠٪ مكسب!'); AudioEngine.play('party'); VoiceManager.say('citizen', 'party', 2);
         } else if (ev === 'storm') {
           this.worldEventTimer = 13; Engine.rainPoints.visible = Engine.highQuality; this.lightningFlash = 1.0;
-          pill.textContent = '⛈️ نوة إسكندرية'; this.showBanner('⛈️ نوة إسكندرية هلت! الدنيا بتمطر!'); AudioEngine.play('thunder'); CameraRig.shake(0.35);
+          pill.textContent = '⛈️ نوة إسكندرية'; this.showBanner('⛈️ نوة إسكندرية هلت! الدنيا بتمطر!'); AudioEngine.play('thunder'); CameraRig.shake(0.35); VoiceManager.say('citizen', 'storm', 2);
         } else if (ev === 'rush') {
-          this.worldEventTimer = 10; pill.textContent = '🚋 زحمة الترام!'; this.showBanner('🚋 الترام نزل زحمة!'); AudioEngine.play('tram');
+          this.worldEventTimer = 10; pill.textContent = '🚋 زحمة الترام!'; this.showBanner('🚋 الترام نزل زحمة!'); AudioEngine.play('tram'); VoiceManager.say('citizen', 'tram', 2);
           if (this.role === 'kiosk') { this.spawnKioskCustomer(); this.spawnKioskCustomer(); } else if (this.role === 'dealer') this.spawnDealerBuyer();
         }
       },
@@ -1008,6 +1073,12 @@
 
         this.playerMesh.position.set(this.pState.x, 0, this.pState.z);
         this.updateMissionHUD();
+        setTimeout(() => {
+          if (!this.running) return;
+          if (this.role === 'kiosk') VoiceManager.say('abdo', 'welcome', 2);
+          else if (this.role === 'dealer') VoiceManager.say('kimo', 'arrive', 2);
+          else VoiceManager.say('citizen', 'tram', 1);
+        }, 1100);
         if (forceEv) this.triggerWorldEvent(forceEv);
 
         document.getElementById('menuOverlay').classList.add('hidden');
@@ -1088,7 +1159,7 @@
         const g = storyChapters[this.chapterIdx].goals;
         for (const k of Object.keys(g)) if ((this.chProg[k] || 0) < g[k]) return;
 
-        this.running = false; InputManager.resetAll(); this.resetWorldEventsVisuals(); AudioEngine.play('win');
+        this.running = false; InputManager.resetAll(); this.resetWorldEventsVisuals(); AudioEngine.play('win'); VoiceManager.say('abdo', 'win', 3);
         if (this.chapterIdx < storyChapters.length - 1) {
           this.chapterIdx++;
           if (this.chapterIdx > SaveSystem.data.unlockedChapter) { SaveSystem.data.unlockedChapter = this.chapterIdx; SaveSystem.save(); }
@@ -1126,7 +1197,7 @@
           AudioEngine.play('boom'); CameraRig.shake(0.55);
           ParticleFX.emit('spark', this.pState.x, 0.6, this.pState.z, 22, 6.5, 6.0, 0.75);
           this.addFloat(this.pState.x, 3.0, this.pState.z, 'بوووم! الدوريات رايحة الصوت 🧨', '#f97316');
-          for (const pt of this.patrols) if (this.distXZ(pt, this.lureState) < 28) { pt.aiState = 'investigate'; pt.timer = 6.5; pt.targetX = this.lureState.x; pt.targetZ = this.lureState.z; pt.stuckTime = 0; }
+          for (const pt of this.patrols) if (this.distXZ(pt, this.lureState) < 28) { pt.aiState = 'investigate'; pt.timer = 6.5; pt.targetX = this.lureState.x; pt.targetZ = this.lureState.z; pt.stuckTime = 0; VoiceManager.say('patrol', 'investigate', 2); }
         } else if (slot === 3 && this.inv.pass > 0) {
           this.inv.pass--; this.pState.stealthTimer = 4.5 + this.upgrades.stealthBonus; this.addHeat(-1);
           for (const pt of this.patrols) { pt.aiState = 'patrol'; pt.timer = 0; pt.stuckTime = 0; }
@@ -1148,6 +1219,7 @@
             this.money += gain; this.rep += 15; this.safe = Math.min(100, this.safe + 10); this.inv.tea++; this.syncHotbar();
             AudioEngine.play('cash'); ParticleFX.emit('coin', hammo.x, 1.8, hammo.z, 12, 3.5, 4.5, 0.8);
             this.addFloat(hammo.x, 2.9, hammo.z, `فزعت لحمو! +${toAr(gain)} ج و☕`, '#22d3ee');
+            VoiceManager.say('hammo', 'rescued', 2);
             this.chProg.rescue = (this.chProg.rescue || 0) + 1; this.spawnKioskCustomer(); this.checkStoryWin(); return;
           }
           const kimo = this.npcs.find(n => n.type === 'kimo_ai');
@@ -1156,6 +1228,7 @@
             kimo.mesh.position.set(kimo.x, 0, kimo.z); kimo.mesh.visible = false;
             this.rep += Math.round(10 * mult); this.safe = Math.min(100, this.safe + 8); this.addHeat(-1); AudioEngine.play('serve');
             this.addFloat(p.x, 2.8, p.z, 'وسع يا كيمو! +١٠ سلكان', '#22d3ee');
+            VoiceManager.say('kimo', 'chased', 2);
             this.chProg.chaseKimo = (this.chProg.chaseKimo || 0) + 1; this.checkStoryWin(); return;
           }
           for (let i = this.npcs.length - 1; i >= 0; i--) {
@@ -1167,6 +1240,8 @@
               this.money += gain; this.rep += 5; AudioEngine.play('cash');
               ParticleFX.emit('coin', n.x, 1.8, n.z, 10, 3.0, 4.2, 0.75);
               this.addFloat(n.x, 2.8, n.z, `+${toAr(gain)} ج ☕`, '#10b981');
+              VoiceManager.say('buyer', 'served', 1);
+              if (Math.random() < 0.45) VoiceManager.say('abdo', 'serve', 1);
               this.chProg.serve = (this.chProg.serve || 0) + 1; this.checkStoryWin();
               setTimeout(() => { if (this.running) this.spawnKioskCustomer(); }, 800); return;
             }
@@ -1178,6 +1253,7 @@
             hammo.needHelp = false; hammo.label = 'حمو 🧢';
             this.rep += 20; this.abdoAllied = true; this.inv.lure++; this.syncHotbar(); AudioEngine.play('serve');
             this.addFloat(hammo.x, 2.9, hammo.z, 'حمو إداك 🧨 وعبده معاك!', '#22d3ee');
+            VoiceManager.say('hammo', 'rescued', 2);
             this.chProg.allyAbdo = (this.chProg.allyAbdo || 0) + 1; this.checkStoryWin(); return;
           }
           for (let i = this.npcs.length - 1; i >= 0; i--) {
@@ -1189,6 +1265,7 @@
               this.money += gain; this.rep += 8; AudioEngine.play('cash');
               ParticleFX.emit('coin', n.x, 1.8, n.z, 14, 3.4, 4.5, 0.8);
               this.addFloat(n.x, 2.8, n.z, `+${toAr(gain)} ج`, '#10b981');
+              VoiceManager.say('kimo', 'deal', 1);
               this.chProg.deals = (this.chProg.deals || 0) + 1; this.checkStoryWin();
               setTimeout(() => { if (this.running) this.spawnDealerBuyer(); }, 650); return;
             }
@@ -1221,6 +1298,7 @@
             this.money += gain; this.rep += 15; this.safe = Math.min(100, this.safe + 8); this.inv.tea++; this.syncHotbar();
             AudioEngine.play('cash'); ParticleFX.emit('coin', this.deliveryTarget.x, 1.8, this.deliveryTarget.z, 14, 3.5, 4.5, 0.8);
             this.addFloat(this.deliveryTarget.x, 3.0, this.deliveryTarget.z, `وصلت شاي عبده! +${toAr(gain)} ج`, '#10b981');
+            VoiceManager.say('hammo', 'delivered', 2);
             this.deliveryTarget = null; this.deliveryBeacon.visible = false;
             this.chProg.delivery = (this.chProg.delivery || 0) + 1;
             this.updateMissionHUD(); this.checkStoryWin(); return;
@@ -1233,6 +1311,7 @@
             this.deliveryBeacon.visible = true;
             this.safe = Math.min(100, this.safe + 8); p.stamina = 100; AudioEngine.play('serve');
             this.showBanner(`☕ عبده بعت معاك شاي توصلّه للعمود الذهبي عند ${this.deliveryTarget.label}!`);
+            VoiceManager.say('abdo', 'delivery', 2);
             this.updateMissionHUD(); return;
           }
           const kimo = this.npcs.find(n => n.type === 'kimo_ai');
@@ -1319,7 +1398,8 @@
             }
           }
           if (sees) {
-            if (pt.aiState !== 'chase') { AudioEngine.play('alert'); this.addFloat(pt.x, 3.2, pt.z, 'انكشفت! مطاردة 🚨', '#ef4444'); }
+            if (pt.aiState !== 'chase') { AudioEngine.play('alert'); this.addFloat(pt.x, 3.2, pt.z, 'انكشفت! مطاردة 🚨', '#ef4444'); VoiceManager.say('patrol', 'spot', 3); }
+            else VoiceManager.say('patrol', 'chase', 2);
             pt.aiState = 'chase'; pt.timer = 4.2; pt.targetX = suspect.x; pt.targetZ = suspect.z; pt.stuckTime = 0;
           } else if (pt.aiState === 'chase') { pt.timer -= dt; if (pt.timer <= 0) { pt.aiState = 'investigate'; pt.timer = 2.5; } }
           else if (pt.aiState === 'investigate') { pt.timer -= dt; if (pt.timer <= 0) pt.aiState = 'patrol'; }
@@ -1361,6 +1441,7 @@
             AudioEngine.play('warn'); CameraRig.shake(0.45);
             ParticleFX.emit('spark', suspect.x, 1.5, suspect.z, 12, 3.5, 3.5, 0.6);
             this.addFloat(suspect.x, 3.1, suspect.z, 'الدورية قفشتك! +١ سخونة 🚨', '#ef4444');
+            VoiceManager.say('patrol', 'caught', 3);
             pt.aiState = 'patrol';
           }
         }
@@ -1476,7 +1557,7 @@
 
         if (this.tukState.state === 'idle') {
           this.tukState.timer -= dt;
-          if (this.tukState.timer <= 0) { this.tukState.state = 'warn'; this.tukState.timer = 1.6; AudioEngine.play('tuktuk'); this.showBanner('🛺 حاسب! توك توك طاير في شارع المحطة تحت!', 2000); }
+          if (this.tukState.timer <= 0) { this.tukState.state = 'warn'; this.tukState.timer = 1.6; AudioEngine.play('tuktuk'); this.showBanner('🛺 حاسب! توك توك طاير في شارع المحطة تحت!', 2000); VoiceManager.say('citizen', 'tuktuk', 2); }
         } else if (this.tukState.state === 'warn') {
           this.tukState.timer -= dt;
           if (this.tukState.timer <= 0) { this.tukState.state = 'drive'; this.tukState.x = -30; this.tuktukGroup.visible = true; }
@@ -1553,7 +1634,7 @@
           const n = this.npcs[i];
           if (n.type === 'hammo_ai') {
             if (this.hammoEventCd <= 0 && !n.needHelp && (this.role === 'kiosk' || this.role === 'dealer')) {
-              this.hammoEventCd = 16; n.needHelp = true; n.label = 'حمو: الحقني! 🆘';
+              this.hammoEventCd = 16; n.needHelp = true; n.label = 'حمو: الحقني! 🆘'; VoiceManager.say('hammo', 'help', 2);
               this.showBanner(this.role === 'kiosk' ? '🧢 حمو بيجري على الكشك: سمسار مضايقني يا عبده!' : '🧢 حمو مزنوق في الحارة! لو لحقته عبده هيقدرك!');
             }
             const targetPt = n.needHelp && this.role === 'kiosk' ? { x: 2.2, z: 3.4 } : WorldData.patrolPath[n.wpIdx];
@@ -1565,7 +1646,7 @@
               if (this.kimoChasedTimer > 0) { this.animateWalk(n.mesh, false, dt); continue; }
               if (!n.arrived) {
                 const d = this.distXZ(n, { x: n.tx, z: n.tz });
-                if (d < 0.35) n.arrived = true;
+                if (d < 0.35) { n.arrived = true; VoiceManager.say('kimo', 'arrive', 2); }
                 else { const vx2 = (n.tx - n.x) / d, vz2 = (n.tz - n.z) / d; n.x += vx2 * n.speed * dt; n.z += vz2 * n.speed * dt; n.mesh.rotation.y = Math.atan2(vx2, vz2); }
               }
               this.animateWalk(n.mesh, !n.arrived, dt);
@@ -1582,15 +1663,17 @@
           } else if (n.type === 'buyer' || n.type === 'deal') {
             if (n.type === 'buyer' && !n.arrived) {
               const d = this.distXZ(n, { x: n.tx, z: n.tz });
-              if (d < 0.35) { n.arrived = true; n.pinned = true; }
+              if (d < 0.35) { n.arrived = true; n.pinned = true; VoiceManager.say('buyer', 'arrive', 1); }
               else { const vx2 = (n.tx - n.x) / d, vz2 = (n.tz - n.z) / d; n.x += vx2 * n.speed * dt; n.z += vz2 * n.speed * dt; n.mesh.rotation.y = Math.atan2(vx2, vz2); }
               this.animateWalk(n.mesh, !n.arrived, dt);
             }
             if (n.arrived || n.type === 'deal') {
               n.patience -= dt;
+              if (n.patience < 7 && !n.saidImp) { n.saidImp = true; VoiceManager.say('buyer', 'impatient', 1); }
               if (n.patience <= 0) {
                 Engine.scene.remove(n.mesh); this.npcs.splice(i, 1); this.rep = Math.max(0, this.rep - 6); AudioEngine.play('warn');
                 this.addFloat(n.x, 2.8, n.z, 'الزبون زهق ومشي! -٦ سلكان', '#ef4444');
+                VoiceManager.say('buyer', 'leave', 1);
                 setTimeout(() => { if (this.running) (this.role === 'kiosk' ? this.spawnKioskCustomer() : this.spawnDealerBuyer()); }, 700);
               }
             }
@@ -1748,7 +1831,7 @@
       nextFreeNight() { this.night++; this.startRoundSetup(70, null, false); },
 
       loseGame(customReason = null) {
-        this.running = false; InputManager.resetAll(); this.resetWorldEventsVisuals(); AudioEngine.play('warn');
+        this.running = false; InputManager.resetAll(); this.resetWorldEventsVisuals(); AudioEngine.play('warn'); VoiceManager.say('abdo', 'lose', 3);
         if (this.money > SaveSystem.data.hiScore) { SaveSystem.data.hiScore = this.money; document.getElementById('hi-score').textContent = toAr(this.money); SaveSystem.save(); }
         document.getElementById('endTitle').textContent = this.mode === 'story' ? '❌ تعثرت في الفصل!' : '🚨 الليلة قفلت والستر راح!';
         document.getElementById('endDesc').textContent = customReason || `وصلت لحد ${this.mode === 'story' ? 'الفصل' : 'الليلة'} ${toAr(this.night)} بمكسب ${toAr(this.money)} جنيه وسلكان ${toAr(this.rep)}.`;
@@ -1760,6 +1843,11 @@
     };
 
     Game.init();
+    // الأصوات تبدأ بعد أول لمسة من اللاعب (قواعد المتصفح للموبايل)
+    const unlockVoices = () => { VoiceManager.unlock(); };
+    window.addEventListener('pointerdown', unlockVoices, { once: true, passive: true });
+    window.addEventListener('keydown', unlockVoices, { once: true });
+    window.addEventListener('touchstart', unlockVoices, { once: true, passive: true });
   </script>
 </body>
 </html>
