@@ -3,9 +3,18 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <!-- PWA (تغليف التطبيق — بدون أي تغيير في اللعبة) -->
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#040812">
+  <meta name="description" content="كشك زعربانة 3D — لعبة كشك شعبي بثلاثية الأبعاد">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="زعربانة">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <title>كشك زعربانة 3D | النسخة النهائية</title>
-  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@600;700;800;900&display=swap" rel="stylesheet">
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <link href="vendor/cairo.css" rel="stylesheet">
+  <script src="vendor/three.min.js"></script>
   <style>
     :root {
       --bg: #040812;
@@ -2052,5 +2061,11 @@
     window.addEventListener('keydown', unlockVoices, { once: true });
     window.addEventListener('touchstart', unlockVoices, { once: true, passive: true });
   </script>
+<script>
+  // تسجيل service worker للتشغيل أوفلاين
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('sw.js').catch(function () {});
+  }
+</script>
 </body>
 </html>
