@@ -119,6 +119,10 @@
     .action-round.ready { background: linear-gradient(135deg, #10b981, #059669); color: #fff; border-color: #a7f3d0; animation: pulseBtn 0.9s ease-in-out infinite; }
     @keyframes pulseBtn { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.06); } }
 
+    .coach { position: absolute; left: 50%; bottom: calc(212px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 18; background: rgba(11,19,36,0.94); border: 1.5px solid rgba(245,158,11,0.6); color: #fde68a; font-size: 13.5px; font-weight: 800; padding: 9px 16px; border-radius: 14px; display: none; max-width: 90vw; text-align: center; box-shadow: 0 10px 28px rgba(0,0,0,0.55); pointer-events: none; line-height: 1.5; }
+    .coach.show { display: flex; align-items: center; gap: 8px; }
+    .coach-arrow { position: absolute; z-index: 19; font-size: 26px; color: #f59e0b; display: none; pointer-events: none; text-shadow: 0 0 12px rgba(245,158,11,0.95); transform: translate(-50%, 0); animation: coachPulse 1s ease-in-out infinite; }
+    @keyframes coachPulse { 0%, 100% { transform: translate(-50%, 0) scale(1); } 50% { transform: translate(-50%, -7px) scale(1.14); } }
     .kb-bottom-hint { position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%); z-index: 12; background: rgba(11,19,36,0.72); color: var(--muted); padding: 3px 14px; border-radius: 999px; font-size: 11px; pointer-events: none; white-space: nowrap; }
 
     .overlay { position: absolute; inset: 0; background: rgba(4,8,18,0.92); backdrop-filter: blur(8px); display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 20px; text-align: center; z-index: 30; overflow-y: auto; }
@@ -199,6 +203,9 @@
       <div class="prep-wrap" id="prepWrap"><div class="prep-fill" id="prepFill"></div><span class="prep-label" id="prepLabel"></span></div>
       <div class="event-banner" id="eventBanner"></div>
     </div>
+
+    <div class="coach" id="coach"><span id="coachIc">👉</span><span id="coachTxt"></span></div>
+    <div class="coach-arrow" id="coachArrow">▼</div>
 
     <div class="engine-panel" id="enginePanel">
       <h4>⚙️ Zaarabana Engine 3D</h4>
@@ -646,6 +653,76 @@
       }
     };
 
+    // ===== المدرب: تلميحات أول دقيقة، مرتبطة بأحداث اللعب فعلًا =====
+    const Coach = {
+      done: false, step: 0, timer: 0, el: null, txt: null, ic: null, arrow: null, money0: 0, sx: 0, sz: 0,
+      init() {
+        this.done = !!SaveSystem.data.tutorialDone;
+        this.el = document.getElementById('coach'); this.txt = document.getElementById('coachTxt');
+        this.ic = document.getElementById('coachIc'); this.arrow = document.getElementById('coachArrow');
+        this.sx = 0; this.sz = 0;
+      },
+      say(text, icon) {
+        this.txt.textContent = text; this.ic.textContent = icon || '👉';
+        this.el.classList.add('show');
+      },
+      point(x, y) {
+        if (x == null || !isFinite(x)) { this.arrow.style.display = 'none'; return; }
+        this.arrow.style.display = 'block';
+        this.arrow.style.left = Math.round(x) + 'px'; this.arrow.style.top = Math.round(y) + 'px';
+      },
+      hide() { this.el.classList.remove('show'); this.arrow.style.display = 'none'; },
+      finish() { this.done = true; SaveSystem.data.tutorialDone = true; SaveSystem.save(); this.hide(); },
+      resetRun() { if (!this.done) { this.step = 0; this.timer = 0; this.sx = Game.pState.x; this.sz = Game.pState.z; } },
+      tick(g, dt) {
+        if (this.done || !g.running || g.paused) return;
+        this.timer += dt;
+        const p = g.pState;
+        const joyEl = document.getElementById('joyBase').getBoundingClientRect();
+        const actEl = document.getElementById('actionBtn').getBoundingClientRect();
+
+        if (g.role !== 'kiosk') {
+          if (this.step === 0) {
+            this.say(g.role === 'dealer' ? 'قرّب من الزبون واضغط تنفيذ — واستخبى من الكشاف 🔦' : 'خُد المشوار من عبده ووصّله للمكان المعلّم 📍', '🎯');
+            this.point(null); this.step = 1; this.timer = 0;
+          } else if (this.timer > 7) this.finish();
+          return;
+        }
+
+        if (this.step === 0) {
+          this.say('حرّك بالعصاية اللي تحت شمال 🕹️', '🕹️');
+          this.point(joyEl.left + joyEl.width / 2, joyEl.top - 36);
+          const moved = Math.hypot(p.x - this.sx, p.z - this.sz);
+          if (moved > 1.6 || this.timer > 7) { this.step = 1; this.timer = 0; }
+          return;
+        }
+
+        if (this.step === 1) {
+          const front = g.kioskQueue().find(n => n.arrived && n.slot === 0);
+          if (!front) { this.say('استنى الزبون الأول… ⏳', '⏳'); this.point(null); }
+          else if (g.distXZ(p, front) < 4.2) { this.step = 2; this.timer = 0; this.money0 = g.money; }
+          else {
+            this.say('الزبون مستني قدام الكشك — ودّيه ناحيته', '🚶');
+            const v = new THREE.Vector3(front.x, 2.2, front.z).project(CameraRig.camera);
+            if (v.z < 1) this.point((v.x * 0.5 + 0.5) * window.innerWidth, (-v.y * 0.5 + 0.5) * window.innerHeight - 34);
+            else this.point(null);
+          }
+          return;
+        }
+
+        if (this.step === 2) {
+          this.say('دوس «تنفيذ ⚡» وانت جنبه', '⚡');
+          this.point(actEl.left + actEl.width / 2, actEl.top - 36);
+          if (g.prep || g.money > this.money0) { this.step = 3; this.timer = 0; }
+          return;
+        }
+
+        this.say('تمام! خلّي السخونة واطية — لو زادت الدورية هتيجي 🚨', '✅');
+        this.point(null);
+        if (this.timer > 5) this.finish();
+      }
+    };
+
     const CameraRig = {
       camera: null, mode: '3rd', shakeAmt: 0,
       init() {
@@ -920,7 +997,7 @@
         AudioEngine.muted = SaveSystem.data.muted;
         document.getElementById('muteBtn').textContent = AudioEngine.muted ? '🔇' : '🔊';
         VoiceManager.setMuted(AudioEngine.muted);
-        Engine.init(); InputManager.init(); this.initDynamicProps();
+        Engine.init(); InputManager.init(); Coach.init(); this.initDynamicProps();
         for (let i = 0; i < 44; i++) {
           const el = document.createElement('div'); el.className = 'pool-label';
           document.getElementById('labelsLayer').appendChild(el); this.labelPool.push(el);
@@ -1177,7 +1254,8 @@
         this.nightLen = duration; this.prep = null; this.lastOrderIds = [];
         this.activeEvent = null; this.eventEndsAt = 0; this.eventLastFired = {}; this.extraPatrolRef = null;
         this.eventNextAt = forceEv ? 26 + Math.random() * 8 : 22 + Math.random() * 8;
-        this.worldEventTimer = 0; this.queueTimer = 3.0;
+        this.worldEventTimer = 0; this.queueTimer = 1.2;
+        Coach.resetRun();
         this.tukState = { x: -32, state: 'idle', timer: 20 + Math.random() * 10 };
         this.lureState = { active: false, x: 0, z: 0, timer: 0 };
         this.pState.stamina = 100; this.pState.stealthTimer = 0; this.pState.stealthCd = 0;
@@ -1277,9 +1355,10 @@
         const order = this.pickOrder();
         const mesh = this.createCharacter('buyer', BUYER_SHIRTS[(Math.random() * BUYER_SHIRTS.length) | 0]);
         const sx = Math.random() < 0.5 ? -6.8 : 6.8;
-        mesh.position.set(sx, 0, 13.6);
+        const startZ = this.kioskQueue().length === 0 ? 10.5 : 13.6;
+        mesh.position.set(sx, 0, startZ);
         this.npcs.push({
-          type: 'buyer', mesh, x: sx, z: 13.6, tx: sx, tz: 13.6, speed: 4.3 + this.night * 0.25,
+          type: 'buyer', mesh, x: sx, z: startZ, tx: sx, tz: startZ, speed: 4.3 + this.night * 0.25,
           order, label: order.label, name: BUYER_NAMES[(Math.random() * BUYER_NAMES.length) | 0],
           arrived: false, patience: order.patience + 6, maxPatience: order.patience + 6, slot: -1, saidImp: false
         });
@@ -1859,6 +1938,8 @@
         if (!this.tramState.active) { this.tramState.timer -= dt; if (this.tramState.timer <= 0) { this.tramState.active = true; this.tramState.x = -36; AudioEngine.play('tram'); } }
         else { this.tramState.x += (12 + this.night * 1.5) * dt; if (this.tramState.x > 36) { this.tramState.active = false; this.tramState.timer = 26 + Math.random() * 14; } }
         this.tramGroup.position.x = this.tramState.x;
+
+        Coach.tick(this, dt);
 
         this.updatePatrols(dt);
         this.updateCitizens(dt);
