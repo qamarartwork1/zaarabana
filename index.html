@@ -439,20 +439,50 @@
       debugGroup: null, lights: {}, signMeshes: [], winInst: null, bulbMat: null, rainPoints: null, rainAttr: null, rainPos: null,
       init() {
         const canvasEl = document.getElementById('glCanvas');
-        this.renderer = new THREE.WebGLRenderer({ canvas: canvasEl, antialias: true, powerPreference: 'high-performance' });
+        this.isMobile = (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+        this.basePR = Math.min(window.devicePixelRatio || 1, this.isMobile ? 1.5 : 1.75);
+        this.perfScale = 1; this.perfAcc = 0; this.perfFrames = 0; this.perfCd = 0; this.autoLow = false;
+        this.renderer = new THREE.WebGLRenderer({ canvas: canvasEl, antialias: !this.isMobile, powerPreference: 'high-performance' });
         this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+        this.renderer.shadowMap.autoUpdate = false;
+        this.renderer.setPixelRatio(this.basePR);
         this.scene = new THREE.Scene(); this.scene.background = new THREE.Color(0x050a14); this.scene.fog = new THREE.FogExp2(0x050a14, 0.013);
         CameraRig.init(); this.buildWorld(); ParticleFX.init(this.scene); this.buildDebugLayer();
         window.addEventListener('resize', () => this.resize()); this.resize();
+      },
+      // حاكم الأداء: يقيس زمن الفريم ويعدّل دقة الرسم والظلال تلقائيًا عشان الفريم يفضل سلس
+      governor(rawDt) {
+        this.perfAcc += rawDt; this.perfFrames++;
+        if (this.perfAcc < 1.0) return;
+        const avgMs = (this.perfAcc / this.perfFrames) * 1000;
+        this.perfAcc = 0; this.perfFrames = 0;
+        if (this.perfCd > 0) { this.perfCd--; return; }
+        if (avgMs > 21 && this.perfScale > 0.62) {
+          this.perfScale = Math.max(0.62, this.perfScale * 0.87);
+          this.applyPixelRatio(); this.perfCd = 1;
+          if (avgMs > 34 && !this.autoLow) { this.autoLow = true; this.setShadows(false); }
+        } else if (avgMs < 14.5 && this.perfScale < 1) {
+          this.perfScale = Math.min(1, this.perfScale * 1.1);
+          this.applyPixelRatio(); this.perfCd = 2;
+        }
+      },
+      applyPixelRatio() {
+        this.renderer.setPixelRatio(Math.max(0.6, this.basePR * this.perfScale));
+        this.resize();
+      },
+      setShadows(on) {
+        this.renderer.shadowMap.enabled = on; this.renderer.shadowMap.needsUpdate = true;
+        this.scene.traverse((o) => { if (o.material) { (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { m.needsUpdate = true; }); } });
       },
       resize() {
         const st = document.getElementById('stage'), w = st.clientWidth || window.innerWidth, h = st.clientHeight || window.innerHeight;
         this.renderer.setSize(w, h, false); CameraRig.camera.aspect = w / h; CameraRig.camera.fov = (w / h) < 1.1 ? 64 : 52; CameraRig.camera.updateProjectionMatrix();
       },
       toggleQuality() {
-        this.highQuality = !this.highQuality; this.renderer.shadowMap.enabled = this.highQuality;
-        this.renderer.setPixelRatio(this.highQuality ? Math.min(window.devicePixelRatio || 1, 1.75) : 1);
+        this.highQuality = !this.highQuality;
+        this.setShadows(this.highQuality);
+        this.basePR = this.highQuality ? Math.min(window.devicePixelRatio || 1, this.isMobile ? 1.5 : 1.75) : Math.min(window.devicePixelRatio || 1, 1);
+        this.perfScale = 1; this.autoLow = false; this.applyPixelRatio();
         this.rainPoints.visible = this.highQuality && Game.currentWorldEvent === 'storm';
         document.getElementById('qualBtn').textContent = this.highQuality ? '⚡ فائقة' : '⚡ سريعة';
       },
@@ -1756,7 +1786,7 @@
         if (this.infStaminaTimer > 0) { p.stamina = 100; sprinting = wantSprint; }
         else if (wantSprint && p.stamina > 3) { sprinting = true; p.stamina = Math.max(0, p.stamina - 32 * dt); }
         else p.stamina = Math.min(100, p.stamina + 20 * dt);
-        document.getElementById('staminaFill').style.width = p.stamina + '%';
+        (this._staminaEl || (this._staminaEl = document.getElementById('staminaFill'))).style.width = p.stamina + '%';
 
         let vx = 0, vz = 0;
         const spd = p.baseSpeed * this.upgrades.speed * (sprinting ? 1.55 : 1);
@@ -1994,6 +2024,7 @@
         if (!this.running || this.paused) return;
         const rawDt = Math.min(0.05, (ts - this.lastTs) / 1000); this.lastTs = ts;
         const dt = rawDt * Engine.timeScale;
+        Engine.governor(rawDt);
 
         this.fpsCount++; this.fpsTimer += rawDt;
         if (this.fpsTimer >= 0.5) {
@@ -2007,9 +2038,12 @@
         }
 
         this.update(dt);
+        this.frameNo = (this.frameNo || 0) + 1;
+        if (Engine.renderer.shadowMap.enabled && this.frameNo % 2 === 0) Engine.renderer.shadowMap.needsUpdate = true;
         Engine.renderer.render(Engine.scene, CameraRig.camera);
-        this.updateLabelsPool();
-        this.drawRadar();
+        // تحديث النصوص العائمة والرادار بمعدل أقل من الفريم (توفير DOM/canvas كل فريم)
+        if (ts - (this._labelAt || 0) > 33) { this._labelAt = ts; this.updateLabelsPool(); }
+        if (ts - (this._radarAt || 0) > 66) { this._radarAt = ts; this.drawRadar(); }
         if (this.running && !this.paused) requestAnimationFrame((t) => this.loop(t));
       },
 
