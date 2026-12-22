@@ -99,20 +99,23 @@
     .speech-3d { background: rgba(255,255,255,0.92); color: #0f172a; padding: 2px 9px; border-radius: 10px; font-size: 11px; font-weight: 800; box-shadow: 0 4px 12px rgba(0,0,0,0.4); }
     .float-3d { font-size: 16px; font-weight: 900; text-shadow: 0 2px 10px rgba(0,0,0,0.95); }
 
-    .hotbar { position: absolute; bottom: 42px; left: 50%; transform: translateX(-50%); z-index: 17; display: flex; gap: 8px; background: var(--glass); backdrop-filter: blur(8px); border: 1.5px solid rgba(245,158,11,0.4); padding: 6px 10px; border-radius: 18px; }
+    .hotbar { position: absolute; bottom: calc(42px + env(safe-area-inset-bottom, 0px)); left: 50%; transform: translateX(-50%); z-index: 17; display: flex; gap: 8px; background: var(--glass); backdrop-filter: blur(8px); border: 1.5px solid rgba(245,158,11,0.4); padding: 6px 10px; border-radius: 18px; }
     .slot-btn { background: rgba(25,38,64,0.9); border: 1.5px solid rgba(255,255,255,0.16); color: var(--text); border-radius: 12px; padding: 6px 12px; display: flex; align-items: center; gap: 6px; font-family: inherit; font-size: 12.5px; font-weight: 800; cursor: pointer; }
     .slot-btn:hover:not(:disabled) { border-color: var(--gold); transform: translateY(-2px); }
     .slot-btn:disabled { opacity: 0.4; cursor: not-allowed; }
     .slot-key { font-size: 10px; background: rgba(245,158,11,0.2); color: var(--gold); padding: 1px 5px; border-radius: 5px; font-weight: 900; }
     .slot-qty { background: var(--cyan); color: #040812; font-size: 11px; font-weight: 900; padding: 0 6px; border-radius: 999px; }
 
-    .controls-layer { position: absolute; bottom: 18px; left: 18px; right: 18px; z-index: 16; display: flex; justify-content: space-between; align-items: flex-end; pointer-events: none; direction: ltr; }
+    .controls-layer { position: absolute; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); left: calc(14px + env(safe-area-inset-left, 0px)); right: calc(14px + env(safe-area-inset-right, 0px)); z-index: 16; display: flex; justify-content: space-between; align-items: flex-end; pointer-events: none; direction: ltr; }
     .controls-layer.hidden { display: none; }
-    .joy-base { width: 120px; height: 120px; border-radius: 50%; background: rgba(15,23,42,0.55); border: 2px solid rgba(255,255,255,0.22); backdrop-filter: blur(4px); position: relative; pointer-events: auto; touch-action: none; }
-    .joy-knob { width: 50px; height: 50px; border-radius: 50%; background: radial-gradient(circle at 30% 30%, #fbbf24, #d97706); border: 2px solid #fff; position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%); pointer-events: none; }
+    .joy-base { width: 128px; height: 128px; border-radius: 50%; background: rgba(15,23,42,0.55); border: 2px solid rgba(255,255,255,0.22); backdrop-filter: blur(4px); position: relative; pointer-events: auto; touch-action: none; -webkit-user-select: none; user-select: none; }
+    .joy-base.active { border-color: rgba(245,158,11,0.75); background: rgba(15,23,42,0.7); }
+    .joy-knob { width: 54px; height: 54px; border-radius: 50%; background: radial-gradient(circle at 30% 30%, #fbbf24, #d97706); border: 2px solid #fff; position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%); pointer-events: none; will-change: transform; }
     .right-buttons { display: flex; align-items: flex-end; gap: 10px; pointer-events: auto; direction: rtl; }
-    .sprint-round { width: 62px; height: 62px; border-radius: 50%; background: rgba(14,165,233,0.85); color: #040812; border: 2px solid rgba(255,255,255,0.45); font-family: inherit; font-size: 12.5px; font-weight: 900; cursor: pointer; }
-    .action-round { min-width: 114px; height: 86px; padding: 0 16px; border-radius: 26px; background: rgba(245,158,11,0.82); color: #040812; border: 2.5px solid rgba(255,255,255,0.45); font-family: inherit; font-size: 15px; font-weight: 900; cursor: pointer; box-shadow: 0 10px 30px rgba(0,0,0,0.5); }
+    .sprint-round { width: 66px; height: 66px; border-radius: 50%; background: rgba(14,165,233,0.85); color: #040812; border: 2px solid rgba(255,255,255,0.45); font-family: inherit; font-size: 12.5px; font-weight: 900; cursor: pointer; touch-action: none; -webkit-user-select: none; user-select: none; transition: transform 0.06s ease, filter 0.06s ease; }
+    .sprint-round.pressed { transform: scale(0.92); filter: brightness(1.2); }
+    .action-round { min-width: 124px; height: 92px; padding: 0 18px; border-radius: 26px; background: rgba(245,158,11,0.82); color: #040812; border: 2.5px solid rgba(255,255,255,0.45); font-family: inherit; font-size: 15.5px; font-weight: 900; cursor: pointer; box-shadow: 0 10px 30px rgba(0,0,0,0.5); touch-action: none; -webkit-user-select: none; user-select: none; transition: transform 0.06s ease, filter 0.06s ease; }
+    .action-round.pressed { transform: scale(0.93); filter: brightness(1.18); }
     .action-round.ready { background: linear-gradient(135deg, #10b981, #059669); color: #fff; border-color: #a7f3d0; animation: pulseBtn 0.9s ease-in-out infinite; }
     @keyframes pulseBtn { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.06); } }
 
@@ -151,11 +154,12 @@
       #radar { top: 146px; width: 88px; height: 66px; }
       .active-event-pill { top: 146px; font-size: 11px; }
       .kb-bottom-hint { display: none; }
-      .hotbar { bottom: 144px; padding: 5px 8px; gap: 5px; }
-      .slot-btn { padding: 5px 8px; font-size: 11px; }
+      .hotbar { bottom: calc(152px + env(safe-area-inset-bottom, 0px)); padding: 5px 8px; gap: 5px; }
+      .slot-btn { padding: 7px 10px; font-size: 11.5px; }
       .slot-key { display: none; }
-      .joy-base { width: 108px; height: 108px; }
-      .action-round { min-width: 96px; height: 80px; font-size: 13.5px; }
+      .joy-base { width: 122px; height: 122px; }
+      .action-round { min-width: 112px; height: 86px; font-size: 14px; }
+      .sprint-round { width: 62px; height: 62px; }
     }
   </style>
 </head>
@@ -218,7 +222,7 @@
       <div class="joy-base" id="joyBase"><div class="joy-knob" id="joyKnob"></div></div>
       <div class="right-buttons">
         <button class="sprint-round" id="sprintBtn">جري<br/>💨</button>
-        <button class="action-round" id="actionBtn" onclick="Game.doAction()">تنفيذ ⚡</button>
+        <button class="action-round" id="actionBtn" aria-label="تنفيذ">تنفيذ ⚡</button>
       </div>
     </div>
 
@@ -703,14 +707,23 @@
           const nx = dx / maxR, ny = dy / maxR;
           this.joy.x = Math.abs(nx) < 0.12 ? 0 : nx; this.joy.y = Math.abs(ny) < 0.12 ? 0 : ny;
         };
-        joyBase.addEventListener('pointerdown', (e) => { e.preventDefault(); joyPtr = e.pointerId; joyBase.setPointerCapture(e.pointerId); updateJoy(e.clientX, e.clientY); });
+        joyBase.addEventListener('pointerdown', (e) => { e.preventDefault(); joyPtr = e.pointerId; joyBase.setPointerCapture(e.pointerId); joyBase.classList.add('active'); (this.haptic || (() => {}))(6); updateJoy(e.clientX, e.clientY); });
         joyBase.addEventListener('pointermove', (e) => { if (e.pointerId === joyPtr) updateJoy(e.clientX, e.clientY); });
-        const resetJoy = (e) => { if (e.pointerId !== joyPtr) return; joyPtr = null; this.joy.x = 0; this.joy.y = 0; joyKnob.style.transform = 'translate(-50%, -50%)'; };
+        const resetJoy = (e) => { if (e.pointerId !== joyPtr) return; joyPtr = null; this.joy.x = 0; this.joy.y = 0; joyBase.classList.remove('active'); joyKnob.style.transform = 'translate(-50%, -50%)'; };
         joyBase.addEventListener('pointerup', resetJoy); joyBase.addEventListener('pointercancel', resetJoy);
 
+        const haptic = (ms) => { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (err) {} };
+        this.haptic = haptic;
+        const pressFx = (el) => { el.classList.add('pressed'); setTimeout(() => el.classList.remove('pressed'), 110); };
+
         const spBtn = document.getElementById('sprintBtn');
-        spBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); this.touchSprint = true; });
+        spBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); this.touchSprint = true; pressFx(spBtn); haptic(8); });
         ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => spBtn.addEventListener(ev, () => { this.touchSprint = false; }));
+
+        // زر التنفيذ: بيتنفذ على أول لمسة (من غير تأخير الـclick)
+        const actBtn = document.getElementById('actionBtn');
+        actBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); pressFx(actBtn); haptic(12); Game.doAction(); });
+        actBtn.addEventListener('click', (e) => { if (e.detail === 0) Game.doAction(); });
 
         const canvasEl = document.getElementById('glCanvas');
         const raycaster = new THREE.Raycaster(), ndcVec = new THREE.Vector2();
