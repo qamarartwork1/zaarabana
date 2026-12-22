@@ -62,8 +62,8 @@
 
     .mission-float {
       background: var(--glass); backdrop-filter: blur(6px); border: 1px solid rgba(34,211,238,0.38);
-      color: var(--cyan); padding: 4px 14px; border-radius: 999px; font-size: 12.5px; font-weight: 800;
-      white-space: nowrap; max-width: 94vw; overflow: hidden; text-overflow: ellipsis;
+      color: var(--cyan); padding: 5px 14px; border-radius: 16px; font-size: 12.5px; font-weight: 800;
+      white-space: normal; max-width: 94vw; overflow: hidden; text-overflow: ellipsis; line-height: 1.45; text-align: center;
     }
     .event-banner {
       background: linear-gradient(135deg, rgba(245,158,11,0.95), rgba(217,119,6,0.95));
@@ -214,6 +214,8 @@
       <div class="eng-row"><span>Triangles:</span><strong id="engTris">0</strong></div>
       <div class="eng-row"><span>Active Entities:</span><strong id="engEnts">0</strong></div>
       <div class="eng-row"><span>Time Scale:</span><strong id="engSpeed">1.0x</strong></div>
+      <div class="eng-row"><span>Render Res:</span><strong id="engRes">-</strong></div>
+      <div class="eng-row"><span>Adaptive:</span><strong id="engScale">1.00x</strong></div>
       <button class="eng-btn" id="dbgBtn" onclick="Engine.toggleDebug()">إظهار شبكة الذكاء والتصادم</button>
       <button class="eng-btn" onclick="Engine.cycleTimeScale()">تغيير سرعة الزمن (1x / 1.5x)</button>
       <button class="eng-btn" onclick="SaveSystem.reset()">مسح حفظ التقدم</button>
@@ -1393,6 +1395,7 @@
         if (!npc) return;
         const idx = this.npcs.indexOf(npc); if (idx < 0) return;
         this.npcs.splice(idx, 1); Engine.scene.remove(npc.mesh);
+        this.updateQueueSlots(); this.queueTimer = Math.min(this.queueTimer, 2.5);   // الصف يتقدّم على طول
         const mult = this.upgrades.rewardMult;
         const fastBonus = npc.patience > npc.maxPatience * 0.55 ? 1.2 : 1.0;
         const cm = this.registerCombo(), gain = Math.round(npc.order.pay * mult * cm * fastBonus);
@@ -1529,10 +1532,11 @@
             VoiceManager.say('kimo', 'chased', 2);
             this.chProg.chaseKimo = (this.chProg.chaseKimo || 0) + 1; this.checkStoryWin(); return;
           }
-          const front = this.kioskQueue().find(n => n.arrived && n.slot === 0);
+          const front = this.kioskQueue().find(n => n.arrived && n.slot === 0)
+            || this.kioskQueue().find(n => n.arrived && this.distXZ(p, n) < 4.2);
           if (this.prep) { this.addFloat(p.x, 2.8, p.z, 'استنى الطلب يخلص…', '#94a3b8'); return; }
           if (front && this.distXZ(p, front) < 4.2) { this.startPrep(front); return; }
-          this.addFloat(p.x, 2.8, p.z, 'قرب من اللي قدام الطابور!', '#94a3b8');
+          this.addFloat(p.x, 2.8, p.z, this.kioskQueue().length ? 'قرّب من الزبون اللي مستني' : 'مفيش زبون لسه… استنى شوية', '#94a3b8');
         } else if (this.role === 'dealer') {
           const hammo = this.npcs.find(n => n.type === 'hammo_ai');
           if (hammo && hammo.needHelp && this.distXZ(p, hammo) < 4.0) {
@@ -2128,6 +2132,9 @@
           document.getElementById('engCalls').textContent = Engine.renderer.info.render.calls;
           document.getElementById('engTris').textContent = Engine.renderer.info.render.triangles;
           document.getElementById('engEnts').textContent = 1 + this.patrols.length + this.citizens.length + this.npcs.length;
+          const cv = document.getElementById('glCanvas');
+          document.getElementById('engRes').textContent = cv.width + '×' + cv.height;
+          document.getElementById('engScale').textContent = Engine.perfScale.toFixed(2) + 'x';
           this.fpsCount = 0; this.fpsTimer = 0;
         }
 
