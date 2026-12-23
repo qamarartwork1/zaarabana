@@ -3,9 +3,18 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <!-- PWA (تغليف التطبيق — بدون أي تغيير في اللعبة) -->
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#040812">
+  <meta name="description" content="كشك زعربانة 3D — لعبة كشك شعبي بثلاثية الأبعاد">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="زعربانة">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <title>كشك زعربانة 3D | النسخة النهائية</title>
-  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@600;700;800;900&display=swap" rel="stylesheet">
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <link href="vendor/cairo.css" rel="stylesheet">
+  <script src="vendor/three.min.js"></script>
   <style>
     :root {
       --bg: #040812;
@@ -53,8 +62,8 @@
 
     .mission-float {
       background: var(--glass); backdrop-filter: blur(6px); border: 1px solid rgba(34,211,238,0.38);
-      color: var(--cyan); padding: 4px 14px; border-radius: 999px; font-size: 12.5px; font-weight: 800;
-      white-space: nowrap; max-width: 94vw; overflow: hidden; text-overflow: ellipsis;
+      color: var(--cyan); padding: 5px 14px; border-radius: 16px; font-size: 12.5px; font-weight: 800;
+      white-space: normal; max-width: 94vw; overflow: hidden; text-overflow: ellipsis; line-height: 1.45; text-align: center;
     }
     .event-banner {
       background: linear-gradient(135deg, rgba(245,158,11,0.95), rgba(217,119,6,0.95));
@@ -90,23 +99,30 @@
     .speech-3d { background: rgba(255,255,255,0.92); color: #0f172a; padding: 2px 9px; border-radius: 10px; font-size: 11px; font-weight: 800; box-shadow: 0 4px 12px rgba(0,0,0,0.4); }
     .float-3d { font-size: 16px; font-weight: 900; text-shadow: 0 2px 10px rgba(0,0,0,0.95); }
 
-    .hotbar { position: absolute; bottom: 42px; left: 50%; transform: translateX(-50%); z-index: 17; display: flex; gap: 8px; background: var(--glass); backdrop-filter: blur(8px); border: 1.5px solid rgba(245,158,11,0.4); padding: 6px 10px; border-radius: 18px; }
+    .hotbar { position: absolute; bottom: calc(42px + env(safe-area-inset-bottom, 0px)); left: 50%; transform: translateX(-50%); z-index: 17; display: flex; gap: 8px; background: var(--glass); backdrop-filter: blur(8px); border: 1.5px solid rgba(245,158,11,0.4); padding: 6px 10px; border-radius: 18px; }
     .slot-btn { background: rgba(25,38,64,0.9); border: 1.5px solid rgba(255,255,255,0.16); color: var(--text); border-radius: 12px; padding: 6px 12px; display: flex; align-items: center; gap: 6px; font-family: inherit; font-size: 12.5px; font-weight: 800; cursor: pointer; }
     .slot-btn:hover:not(:disabled) { border-color: var(--gold); transform: translateY(-2px); }
     .slot-btn:disabled { opacity: 0.4; cursor: not-allowed; }
     .slot-key { font-size: 10px; background: rgba(245,158,11,0.2); color: var(--gold); padding: 1px 5px; border-radius: 5px; font-weight: 900; }
     .slot-qty { background: var(--cyan); color: #040812; font-size: 11px; font-weight: 900; padding: 0 6px; border-radius: 999px; }
 
-    .controls-layer { position: absolute; bottom: 18px; left: 18px; right: 18px; z-index: 16; display: flex; justify-content: space-between; align-items: flex-end; pointer-events: none; direction: ltr; }
+    .controls-layer { position: absolute; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); left: calc(14px + env(safe-area-inset-left, 0px)); right: calc(14px + env(safe-area-inset-right, 0px)); z-index: 16; display: flex; justify-content: space-between; align-items: flex-end; pointer-events: none; direction: ltr; }
     .controls-layer.hidden { display: none; }
-    .joy-base { width: 120px; height: 120px; border-radius: 50%; background: rgba(15,23,42,0.55); border: 2px solid rgba(255,255,255,0.22); backdrop-filter: blur(4px); position: relative; pointer-events: auto; touch-action: none; }
-    .joy-knob { width: 50px; height: 50px; border-radius: 50%; background: radial-gradient(circle at 30% 30%, #fbbf24, #d97706); border: 2px solid #fff; position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%); pointer-events: none; }
+    .joy-base { width: 128px; height: 128px; border-radius: 50%; background: rgba(15,23,42,0.55); border: 2px solid rgba(255,255,255,0.22); backdrop-filter: blur(4px); position: relative; pointer-events: auto; touch-action: none; -webkit-user-select: none; user-select: none; }
+    .joy-base.active { border-color: rgba(245,158,11,0.75); background: rgba(15,23,42,0.7); }
+    .joy-knob { width: 54px; height: 54px; border-radius: 50%; background: radial-gradient(circle at 30% 30%, #fbbf24, #d97706); border: 2px solid #fff; position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%); pointer-events: none; will-change: transform; }
     .right-buttons { display: flex; align-items: flex-end; gap: 10px; pointer-events: auto; direction: rtl; }
-    .sprint-round { width: 62px; height: 62px; border-radius: 50%; background: rgba(14,165,233,0.85); color: #040812; border: 2px solid rgba(255,255,255,0.45); font-family: inherit; font-size: 12.5px; font-weight: 900; cursor: pointer; }
-    .action-round { min-width: 114px; height: 86px; padding: 0 16px; border-radius: 26px; background: rgba(245,158,11,0.82); color: #040812; border: 2.5px solid rgba(255,255,255,0.45); font-family: inherit; font-size: 15px; font-weight: 900; cursor: pointer; box-shadow: 0 10px 30px rgba(0,0,0,0.5); }
+    .sprint-round { width: 66px; height: 66px; border-radius: 50%; background: rgba(14,165,233,0.85); color: #040812; border: 2px solid rgba(255,255,255,0.45); font-family: inherit; font-size: 12.5px; font-weight: 900; cursor: pointer; touch-action: none; -webkit-user-select: none; user-select: none; transition: transform 0.06s ease, filter 0.06s ease; }
+    .sprint-round.pressed { transform: scale(0.92); filter: brightness(1.2); }
+    .action-round { min-width: 124px; height: 92px; padding: 0 18px; border-radius: 26px; background: rgba(245,158,11,0.82); color: #040812; border: 2.5px solid rgba(255,255,255,0.45); font-family: inherit; font-size: 15.5px; font-weight: 900; cursor: pointer; box-shadow: 0 10px 30px rgba(0,0,0,0.5); touch-action: none; -webkit-user-select: none; user-select: none; transition: transform 0.06s ease, filter 0.06s ease; }
+    .action-round.pressed { transform: scale(0.93); filter: brightness(1.18); }
     .action-round.ready { background: linear-gradient(135deg, #10b981, #059669); color: #fff; border-color: #a7f3d0; animation: pulseBtn 0.9s ease-in-out infinite; }
     @keyframes pulseBtn { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.06); } }
 
+    .coach { position: absolute; left: 50%; bottom: calc(212px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 18; background: rgba(11,19,36,0.94); border: 1.5px solid rgba(245,158,11,0.6); color: #fde68a; font-size: 13.5px; font-weight: 800; padding: 9px 16px; border-radius: 14px; display: none; max-width: 90vw; text-align: center; box-shadow: 0 10px 28px rgba(0,0,0,0.55); pointer-events: none; line-height: 1.5; }
+    .coach.show { display: flex; align-items: center; gap: 8px; }
+    .coach-arrow { position: absolute; z-index: 19; font-size: 26px; color: #f59e0b; display: none; pointer-events: none; text-shadow: 0 0 12px rgba(245,158,11,0.95); transform: translate(-50%, 0); animation: coachPulse 1s ease-in-out infinite; }
+    @keyframes coachPulse { 0%, 100% { transform: translate(-50%, 0) scale(1); } 50% { transform: translate(-50%, -7px) scale(1.14); } }
     .kb-bottom-hint { position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%); z-index: 12; background: rgba(11,19,36,0.72); color: var(--muted); padding: 3px 14px; border-radius: 999px; font-size: 11px; pointer-events: none; white-space: nowrap; }
 
     .overlay { position: absolute; inset: 0; background: rgba(4,8,18,0.92); backdrop-filter: blur(8px); display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 20px; text-align: center; z-index: 30; overflow-y: auto; }
@@ -142,11 +158,12 @@
       #radar { top: 146px; width: 88px; height: 66px; }
       .active-event-pill { top: 146px; font-size: 11px; }
       .kb-bottom-hint { display: none; }
-      .hotbar { bottom: 144px; padding: 5px 8px; gap: 5px; }
-      .slot-btn { padding: 5px 8px; font-size: 11px; }
+      .hotbar { bottom: calc(152px + env(safe-area-inset-bottom, 0px)); padding: 5px 8px; gap: 5px; }
+      .slot-btn { padding: 7px 10px; font-size: 11.5px; }
       .slot-key { display: none; }
-      .joy-base { width: 108px; height: 108px; }
-      .action-round { min-width: 96px; height: 80px; font-size: 13.5px; }
+      .joy-base { width: 122px; height: 122px; }
+      .action-round { min-width: 112px; height: 86px; font-size: 14px; }
+      .sprint-round { width: 62px; height: 62px; }
     }
   </style>
 </head>
@@ -187,6 +204,9 @@
       <div class="event-banner" id="eventBanner"></div>
     </div>
 
+    <div class="coach" id="coach"><span id="coachIc">👉</span><span id="coachTxt"></span></div>
+    <div class="coach-arrow" id="coachArrow">▼</div>
+
     <div class="engine-panel" id="enginePanel">
       <h4>⚙️ Zaarabana Engine 3D</h4>
       <div class="eng-row"><span>FPS:</span><strong id="engFps">60</strong></div>
@@ -194,6 +214,8 @@
       <div class="eng-row"><span>Triangles:</span><strong id="engTris">0</strong></div>
       <div class="eng-row"><span>Active Entities:</span><strong id="engEnts">0</strong></div>
       <div class="eng-row"><span>Time Scale:</span><strong id="engSpeed">1.0x</strong></div>
+      <div class="eng-row"><span>Render Res:</span><strong id="engRes">-</strong></div>
+      <div class="eng-row"><span>Adaptive:</span><strong id="engScale">1.00x</strong></div>
       <button class="eng-btn" id="dbgBtn" onclick="Engine.toggleDebug()">إظهار شبكة الذكاء والتصادم</button>
       <button class="eng-btn" onclick="Engine.cycleTimeScale()">تغيير سرعة الزمن (1x / 1.5x)</button>
       <button class="eng-btn" onclick="SaveSystem.reset()">مسح حفظ التقدم</button>
@@ -209,7 +231,7 @@
       <div class="joy-base" id="joyBase"><div class="joy-knob" id="joyKnob"></div></div>
       <div class="right-buttons">
         <button class="sprint-round" id="sprintBtn">جري<br/>💨</button>
-        <button class="action-round" id="actionBtn" onclick="Game.doAction()">تنفيذ ⚡</button>
+        <button class="action-round" id="actionBtn" aria-label="تنفيذ">تنفيذ ⚡</button>
       </div>
     </div>
 
@@ -430,20 +452,50 @@
       debugGroup: null, lights: {}, signMeshes: [], winInst: null, bulbMat: null, rainPoints: null, rainAttr: null, rainPos: null,
       init() {
         const canvasEl = document.getElementById('glCanvas');
-        this.renderer = new THREE.WebGLRenderer({ canvas: canvasEl, antialias: true, powerPreference: 'high-performance' });
+        this.isMobile = (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+        this.basePR = Math.min(window.devicePixelRatio || 1, this.isMobile ? 1.5 : 1.75);
+        this.perfScale = 1; this.perfAcc = 0; this.perfFrames = 0; this.perfCd = 0; this.autoLow = false;
+        this.renderer = new THREE.WebGLRenderer({ canvas: canvasEl, antialias: !this.isMobile, powerPreference: 'high-performance' });
         this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+        this.renderer.shadowMap.autoUpdate = false;
+        this.renderer.setPixelRatio(this.basePR);
         this.scene = new THREE.Scene(); this.scene.background = new THREE.Color(0x050a14); this.scene.fog = new THREE.FogExp2(0x050a14, 0.013);
         CameraRig.init(); this.buildWorld(); ParticleFX.init(this.scene); this.buildDebugLayer();
         window.addEventListener('resize', () => this.resize()); this.resize();
+      },
+      // حاكم الأداء: يقيس زمن الفريم ويعدّل دقة الرسم والظلال تلقائيًا عشان الفريم يفضل سلس
+      governor(rawDt) {
+        this.perfAcc += rawDt; this.perfFrames++;
+        if (this.perfAcc < 1.0) return;
+        const avgMs = (this.perfAcc / this.perfFrames) * 1000;
+        this.perfAcc = 0; this.perfFrames = 0;
+        if (this.perfCd > 0) { this.perfCd--; return; }
+        if (avgMs > 21 && this.perfScale > 0.62) {
+          this.perfScale = Math.max(0.62, this.perfScale * 0.87);
+          this.applyPixelRatio(); this.perfCd = 1;
+          if (avgMs > 34 && !this.autoLow) { this.autoLow = true; this.setShadows(false); }
+        } else if (avgMs < 14.5 && this.perfScale < 1) {
+          this.perfScale = Math.min(1, this.perfScale * 1.1);
+          this.applyPixelRatio(); this.perfCd = 2;
+        }
+      },
+      applyPixelRatio() {
+        this.renderer.setPixelRatio(Math.max(0.6, this.basePR * this.perfScale));
+        this.resize();
+      },
+      setShadows(on) {
+        this.renderer.shadowMap.enabled = on; this.renderer.shadowMap.needsUpdate = true;
+        this.scene.traverse((o) => { if (o.material) { (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { m.needsUpdate = true; }); } });
       },
       resize() {
         const st = document.getElementById('stage'), w = st.clientWidth || window.innerWidth, h = st.clientHeight || window.innerHeight;
         this.renderer.setSize(w, h, false); CameraRig.camera.aspect = w / h; CameraRig.camera.fov = (w / h) < 1.1 ? 64 : 52; CameraRig.camera.updateProjectionMatrix();
       },
       toggleQuality() {
-        this.highQuality = !this.highQuality; this.renderer.shadowMap.enabled = this.highQuality;
-        this.renderer.setPixelRatio(this.highQuality ? Math.min(window.devicePixelRatio || 1, 1.75) : 1);
+        this.highQuality = !this.highQuality;
+        this.setShadows(this.highQuality);
+        this.basePR = this.highQuality ? Math.min(window.devicePixelRatio || 1, this.isMobile ? 1.5 : 1.75) : Math.min(window.devicePixelRatio || 1, 1);
+        this.perfScale = 1; this.autoLow = false; this.applyPixelRatio();
         this.rainPoints.visible = this.highQuality && Game.currentWorldEvent === 'storm';
         document.getElementById('qualBtn').textContent = this.highQuality ? '⚡ فائقة' : '⚡ سريعة';
       },
@@ -603,6 +655,76 @@
       }
     };
 
+    // ===== المدرب: تلميحات أول دقيقة، مرتبطة بأحداث اللعب فعلًا =====
+    const Coach = {
+      done: false, step: 0, timer: 0, el: null, txt: null, ic: null, arrow: null, money0: 0, sx: 0, sz: 0,
+      init() {
+        this.done = !!SaveSystem.data.tutorialDone;
+        this.el = document.getElementById('coach'); this.txt = document.getElementById('coachTxt');
+        this.ic = document.getElementById('coachIc'); this.arrow = document.getElementById('coachArrow');
+        this.sx = 0; this.sz = 0;
+      },
+      say(text, icon) {
+        this.txt.textContent = text; this.ic.textContent = icon || '👉';
+        this.el.classList.add('show');
+      },
+      point(x, y) {
+        if (x == null || !isFinite(x)) { this.arrow.style.display = 'none'; return; }
+        this.arrow.style.display = 'block';
+        this.arrow.style.left = Math.round(x) + 'px'; this.arrow.style.top = Math.round(y) + 'px';
+      },
+      hide() { this.el.classList.remove('show'); this.arrow.style.display = 'none'; },
+      finish() { this.done = true; SaveSystem.data.tutorialDone = true; SaveSystem.save(); this.hide(); },
+      resetRun() { if (!this.done) { this.step = 0; this.timer = 0; this.sx = Game.pState.x; this.sz = Game.pState.z; } },
+      tick(g, dt) {
+        if (this.done || !g.running || g.paused) return;
+        this.timer += dt;
+        const p = g.pState;
+        const joyEl = document.getElementById('joyBase').getBoundingClientRect();
+        const actEl = document.getElementById('actionBtn').getBoundingClientRect();
+
+        if (g.role !== 'kiosk') {
+          if (this.step === 0) {
+            this.say(g.role === 'dealer' ? 'قرّب من الزبون واضغط تنفيذ — واستخبى من الكشاف 🔦' : 'خُد المشوار من عبده ووصّله للمكان المعلّم 📍', '🎯');
+            this.point(null); this.step = 1; this.timer = 0;
+          } else if (this.timer > 7) this.finish();
+          return;
+        }
+
+        if (this.step === 0) {
+          this.say('حرّك بالعصاية اللي تحت شمال 🕹️', '🕹️');
+          this.point(joyEl.left + joyEl.width / 2, joyEl.top - 36);
+          const moved = Math.hypot(p.x - this.sx, p.z - this.sz);
+          if (moved > 1.6 || this.timer > 7) { this.step = 1; this.timer = 0; }
+          return;
+        }
+
+        if (this.step === 1) {
+          const front = g.kioskQueue().find(n => n.arrived && n.slot === 0);
+          if (!front) { this.say('استنى الزبون الأول… ⏳', '⏳'); this.point(null); }
+          else if (g.distXZ(p, front) < 4.2) { this.step = 2; this.timer = 0; this.money0 = g.money; }
+          else {
+            this.say('الزبون مستني قدام الكشك — ودّيه ناحيته', '🚶');
+            const v = new THREE.Vector3(front.x, 2.2, front.z).project(CameraRig.camera);
+            if (v.z < 1) this.point((v.x * 0.5 + 0.5) * window.innerWidth, (-v.y * 0.5 + 0.5) * window.innerHeight - 34);
+            else this.point(null);
+          }
+          return;
+        }
+
+        if (this.step === 2) {
+          this.say('دوس «تنفيذ ⚡» وانت جنبه', '⚡');
+          this.point(actEl.left + actEl.width / 2, actEl.top - 36);
+          if (g.prep || g.money > this.money0) { this.step = 3; this.timer = 0; }
+          return;
+        }
+
+        this.say('تمام! خلّي السخونة واطية — لو زادت الدورية هتيجي 🚨', '✅');
+        this.point(null);
+        if (this.timer > 5) this.finish();
+      }
+    };
+
     const CameraRig = {
       camera: null, mode: '3rd', shakeAmt: 0,
       init() {
@@ -664,14 +786,23 @@
           const nx = dx / maxR, ny = dy / maxR;
           this.joy.x = Math.abs(nx) < 0.12 ? 0 : nx; this.joy.y = Math.abs(ny) < 0.12 ? 0 : ny;
         };
-        joyBase.addEventListener('pointerdown', (e) => { e.preventDefault(); joyPtr = e.pointerId; joyBase.setPointerCapture(e.pointerId); updateJoy(e.clientX, e.clientY); });
+        joyBase.addEventListener('pointerdown', (e) => { e.preventDefault(); joyPtr = e.pointerId; joyBase.setPointerCapture(e.pointerId); joyBase.classList.add('active'); (this.haptic || (() => {}))(6); updateJoy(e.clientX, e.clientY); });
         joyBase.addEventListener('pointermove', (e) => { if (e.pointerId === joyPtr) updateJoy(e.clientX, e.clientY); });
-        const resetJoy = (e) => { if (e.pointerId !== joyPtr) return; joyPtr = null; this.joy.x = 0; this.joy.y = 0; joyKnob.style.transform = 'translate(-50%, -50%)'; };
+        const resetJoy = (e) => { if (e.pointerId !== joyPtr) return; joyPtr = null; this.joy.x = 0; this.joy.y = 0; joyBase.classList.remove('active'); joyKnob.style.transform = 'translate(-50%, -50%)'; };
         joyBase.addEventListener('pointerup', resetJoy); joyBase.addEventListener('pointercancel', resetJoy);
 
+        const haptic = (ms) => { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (err) {} };
+        this.haptic = haptic;
+        const pressFx = (el) => { el.classList.add('pressed'); setTimeout(() => el.classList.remove('pressed'), 110); };
+
         const spBtn = document.getElementById('sprintBtn');
-        spBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); this.touchSprint = true; });
+        spBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); this.touchSprint = true; pressFx(spBtn); haptic(8); });
         ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => spBtn.addEventListener(ev, () => { this.touchSprint = false; }));
+
+        // زر التنفيذ: بيتنفذ على أول لمسة (من غير تأخير الـclick)
+        const actBtn = document.getElementById('actionBtn');
+        actBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); pressFx(actBtn); haptic(12); Game.doAction(); });
+        actBtn.addEventListener('click', (e) => { if (e.detail === 0) Game.doAction(); });
 
         const canvasEl = document.getElementById('glCanvas');
         const raycaster = new THREE.Raycaster(), ndcVec = new THREE.Vector2();
@@ -868,7 +999,7 @@
         AudioEngine.muted = SaveSystem.data.muted;
         document.getElementById('muteBtn').textContent = AudioEngine.muted ? '🔇' : '🔊';
         VoiceManager.setMuted(AudioEngine.muted);
-        Engine.init(); InputManager.init(); this.initDynamicProps();
+        Engine.init(); InputManager.init(); Coach.init(); this.initDynamicProps();
         for (let i = 0; i < 44; i++) {
           const el = document.createElement('div'); el.className = 'pool-label';
           document.getElementById('labelsLayer').appendChild(el); this.labelPool.push(el);
@@ -1125,7 +1256,8 @@
         this.nightLen = duration; this.prep = null; this.lastOrderIds = [];
         this.activeEvent = null; this.eventEndsAt = 0; this.eventLastFired = {}; this.extraPatrolRef = null;
         this.eventNextAt = forceEv ? 26 + Math.random() * 8 : 22 + Math.random() * 8;
-        this.worldEventTimer = 0; this.queueTimer = 3.0;
+        this.worldEventTimer = 0; this.queueTimer = 1.2;
+        Coach.resetRun();
         this.tukState = { x: -32, state: 'idle', timer: 20 + Math.random() * 10 };
         this.lureState = { active: false, x: 0, z: 0, timer: 0 };
         this.pState.stamina = 100; this.pState.stealthTimer = 0; this.pState.stealthCd = 0;
@@ -1225,9 +1357,10 @@
         const order = this.pickOrder();
         const mesh = this.createCharacter('buyer', BUYER_SHIRTS[(Math.random() * BUYER_SHIRTS.length) | 0]);
         const sx = Math.random() < 0.5 ? -6.8 : 6.8;
-        mesh.position.set(sx, 0, 13.6);
+        const startZ = this.kioskQueue().length === 0 ? 10.5 : 13.6;
+        mesh.position.set(sx, 0, startZ);
         this.npcs.push({
-          type: 'buyer', mesh, x: sx, z: 13.6, tx: sx, tz: 13.6, speed: 4.3 + this.night * 0.25,
+          type: 'buyer', mesh, x: sx, z: startZ, tx: sx, tz: startZ, speed: 4.3 + this.night * 0.25,
           order, label: order.label, name: BUYER_NAMES[(Math.random() * BUYER_NAMES.length) | 0],
           arrived: false, patience: order.patience + 6, maxPatience: order.patience + 6, slot: -1, saidImp: false
         });
@@ -1262,6 +1395,7 @@
         if (!npc) return;
         const idx = this.npcs.indexOf(npc); if (idx < 0) return;
         this.npcs.splice(idx, 1); Engine.scene.remove(npc.mesh);
+        this.updateQueueSlots(); this.queueTimer = Math.min(this.queueTimer, 2.5);   // الصف يتقدّم على طول
         const mult = this.upgrades.rewardMult;
         const fastBonus = npc.patience > npc.maxPatience * 0.55 ? 1.2 : 1.0;
         const cm = this.registerCombo(), gain = Math.round(npc.order.pay * mult * cm * fastBonus);
@@ -1398,10 +1532,11 @@
             VoiceManager.say('kimo', 'chased', 2);
             this.chProg.chaseKimo = (this.chProg.chaseKimo || 0) + 1; this.checkStoryWin(); return;
           }
-          const front = this.kioskQueue().find(n => n.arrived && n.slot === 0);
+          const front = this.kioskQueue().find(n => n.arrived && n.slot === 0)
+            || this.kioskQueue().find(n => n.arrived && this.distXZ(p, n) < 4.2);
           if (this.prep) { this.addFloat(p.x, 2.8, p.z, 'استنى الطلب يخلص…', '#94a3b8'); return; }
           if (front && this.distXZ(p, front) < 4.2) { this.startPrep(front); return; }
-          this.addFloat(p.x, 2.8, p.z, 'قرب من اللي قدام الطابور!', '#94a3b8');
+          this.addFloat(p.x, 2.8, p.z, this.kioskQueue().length ? 'قرّب من الزبون اللي مستني' : 'مفيش زبون لسه… استنى شوية', '#94a3b8');
         } else if (this.role === 'dealer') {
           const hammo = this.npcs.find(n => n.type === 'hammo_ai');
           if (hammo && hammo.needHelp && this.distXZ(p, hammo) < 4.0) {
@@ -1747,7 +1882,7 @@
         if (this.infStaminaTimer > 0) { p.stamina = 100; sprinting = wantSprint; }
         else if (wantSprint && p.stamina > 3) { sprinting = true; p.stamina = Math.max(0, p.stamina - 32 * dt); }
         else p.stamina = Math.min(100, p.stamina + 20 * dt);
-        document.getElementById('staminaFill').style.width = p.stamina + '%';
+        (this._staminaEl || (this._staminaEl = document.getElementById('staminaFill'))).style.width = p.stamina + '%';
 
         let vx = 0, vz = 0;
         const spd = p.baseSpeed * this.upgrades.speed * (sprinting ? 1.55 : 1);
@@ -1807,6 +1942,8 @@
         if (!this.tramState.active) { this.tramState.timer -= dt; if (this.tramState.timer <= 0) { this.tramState.active = true; this.tramState.x = -36; AudioEngine.play('tram'); } }
         else { this.tramState.x += (12 + this.night * 1.5) * dt; if (this.tramState.x > 36) { this.tramState.active = false; this.tramState.timer = 26 + Math.random() * 14; } }
         this.tramGroup.position.x = this.tramState.x;
+
+        Coach.tick(this, dt);
 
         this.updatePatrols(dt);
         this.updateCitizens(dt);
@@ -1985,6 +2122,7 @@
         if (!this.running || this.paused) return;
         const rawDt = Math.min(0.05, (ts - this.lastTs) / 1000); this.lastTs = ts;
         const dt = rawDt * Engine.timeScale;
+        Engine.governor(rawDt);
 
         this.fpsCount++; this.fpsTimer += rawDt;
         if (this.fpsTimer >= 0.5) {
@@ -1994,13 +2132,19 @@
           document.getElementById('engCalls').textContent = Engine.renderer.info.render.calls;
           document.getElementById('engTris').textContent = Engine.renderer.info.render.triangles;
           document.getElementById('engEnts').textContent = 1 + this.patrols.length + this.citizens.length + this.npcs.length;
+          const cv = document.getElementById('glCanvas');
+          document.getElementById('engRes').textContent = cv.width + '×' + cv.height;
+          document.getElementById('engScale').textContent = Engine.perfScale.toFixed(2) + 'x';
           this.fpsCount = 0; this.fpsTimer = 0;
         }
 
         this.update(dt);
+        this.frameNo = (this.frameNo || 0) + 1;
+        if (Engine.renderer.shadowMap.enabled && this.frameNo % 2 === 0) Engine.renderer.shadowMap.needsUpdate = true;
         Engine.renderer.render(Engine.scene, CameraRig.camera);
-        this.updateLabelsPool();
-        this.drawRadar();
+        // تحديث النصوص العائمة والرادار بمعدل أقل من الفريم (توفير DOM/canvas كل فريم)
+        if (ts - (this._labelAt || 0) > 33) { this._labelAt = ts; this.updateLabelsPool(); }
+        if (ts - (this._radarAt || 0) > 66) { this._radarAt = ts; this.drawRadar(); }
         if (this.running && !this.paused) requestAnimationFrame((t) => this.loop(t));
       },
 
@@ -2052,5 +2196,11 @@
     window.addEventListener('keydown', unlockVoices, { once: true });
     window.addEventListener('touchstart', unlockVoices, { once: true, passive: true });
   </script>
+<script>
+  // تسجيل service worker للتشغيل أوفلاين
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('sw.js').catch(function () {});
+  }
+</script>
 </body>
 </html>
